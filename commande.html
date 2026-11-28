@@ -27,13 +27,15 @@ function ocode(id){var A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',s=String(id),h1=2166
 function ocodeFmt(c){return c.slice(0,4)+'-'+c.slice(4);}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function fmt(n){return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');}
+function kg(g){return g>0?String(Math.round(g/10)/100).replace('.',',')+' kg':'';}
 function base(){return 'https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(P)+'/databases/(default)/documents'+B;}
 function fv(f,k){var v=f&&f[k];if(!v){return undefined;}return v.stringValue!==undefined?v.stringValue:v.integerValue!==undefined?Number(v.integerValue):v.doubleValue;}
 if(!P||!K){app.innerHTML='<div class="box no">Lien incomplet. Demandez le lien au vendeur.</div>';return;}
 fetch(base()+'/pub/state?key='+encodeURIComponent(K)).then(function(r){return r.ok?r.json():null;}).then(function(j){
-  var f=j&&j.fields,prix=+fv(f,'prix')||0,st=fv(f,'statut'),open=f?(+fv(f,'cmd')===1):false,dispo=+fv(f,'dispo')||0,msg=fv(f,'msg')||'';
+  var f=j&&j.fields,prix=+fv(f,'prix')||0,st=fv(f,'statut'),open=f?(+fv(f,'cmd')===1):false,dispo=+fv(f,'dispo')||0,prix2=+fv(f,'prix2')||0,w1=+fv(f,'poids')||0,w2=+fv(f,'poids2')||0,msg=fv(f,'msg')||'';
   if(!f||!(prix>0)){app.innerHTML='<div class="box">Le vendeur n\'a pas encore publié son prix. Revenez plus tard ou appelez-le.</div>';return;}
-  var h='<div class="box"><div class="sm">Prix par poulet</div><div class="big">'+fmt(prix)+' FCFA</div><div class="sm" style="margin-top:6px">'+esc(STL[st]||'')+(dispo>0?' · '+dispo+' poulets disponibles':'')+'</div>'+(msg?'<div class="sm" style="margin-top:6px">'+esc(msg)+'</div>':'')+'</div>';
+  var two=prix2>0&&prix2<1e7,cur=prix,curW=w1,wn=(w1>0||(two&&w2>0))?'<div class="sm" style="margin-top:8px">Poids approximatif : il peut varier légèrement d\'un poulet à l\'autre.</div>':'';
+  var h='<div class="box">'+(two?'<div class="sm">Choisissez votre prix (par poulet)</div><label class="ck"><input type="radio" name="pp" value="0" checked><span><b>'+fmt(prix)+' FCFA</b>'+(w1>0?' <span class="sm">· environ '+kg(w1)+'</span>':'')+'</span></label><label class="ck"><input type="radio" name="pp" value="1"><span><b>'+fmt(prix2)+' FCFA</b>'+(w2>0?' <span class="sm">· environ '+kg(w2)+'</span>':'')+'</span></label>':'<div class="sm">Prix par poulet</div><div class="big">'+fmt(prix)+' FCFA</div>'+(w1>0?'<div class="sm">Poids : environ '+kg(w1)+'</div>':''))+wn+'<div class="sm" style="margin-top:6px">'+esc(STL[st]||'')+(dispo>0?' · '+dispo+' poulets disponibles':'')+'</div>'+(msg?'<div class="sm" style="margin-top:6px">'+esc(msg)+'</div>':'')+'</div>';
   if(!open){app.innerHTML=h+'<div class="box no"><b>Les commandes sont fermées pour le moment.</b><div class="sm">Revenez plus tard.</div></div>';return;}
   h+='<div class="box"><b>Votre commande</b><div id="fid" class="sm" style="margin-top:8px;color:var(--g);font-weight:700"></div><label for="c">Votre nom</label><input id="c" maxlength="60" autocomplete="name"><label for="t">Votre téléphone</label><input id="t" type="tel" inputmode="tel" maxlength="30" autocomplete="tel"><label for="q">Nombre de poulets</label><input id="q" type="text" inputmode="numeric"><label for="l">Date souhaitée</label><input id="l" type="date"><label for="n">Lieu de livraison / remarque</label><textarea id="n" rows="2" maxlength="200"></textarea>'+
   '<label class="ck"><input type="checkbox" id="xp"><span>Déplumage : + 100 F par poulet</span></label><label class="ck"><input type="checkbox" id="xl"><span>Livraison chez moi : + 500 F</span></label>'+
@@ -43,21 +45,22 @@ fetch(base()+'/pub/state?key='+encodeURIComponent(K)).then(function(r){return r.
   if(MC&&MC.c){document.getElementById('c').value=MC.c;document.getElementById('t').value=MC.t||'';document.getElementById('fid').textContent='Bon retour '+MC.c+' ! '+(MC.n>0?'Vous avez déjà commandé '+MC.n+' fois. Merci pour votre fidélité.':'');}
   var qi=document.getElementById('q');
   function ext(n){return (document.getElementById('xp').checked?100*n:0)+(document.getElementById('xl').checked&&n>0?500:0);}
-  function calc(){var n=Math.floor(Number(qi.value.replace(/\s/g,'')))||0;document.getElementById('tot').textContent=fmt(n*prix+ext(n))+' F';return n;}
+  function calc(){var n=Math.floor(Number(qi.value.replace(/\s/g,'')))||0;document.getElementById('tot').textContent=fmt(n*cur+ext(n))+' F';return n;}
+  document.querySelectorAll('input[name=pp]').forEach(function(r){r.onchange=function(){cur=r.value==='1'?prix2:prix;curW=r.value==='1'?w2:w1;calc();};});
   qi.oninput=calc;document.getElementById('xp').onchange=calc;document.getElementById('xl').onchange=calc;
   document.getElementById('go').onclick=function(){
     var b=this,c=document.getElementById('c').value.trim(),t=document.getElementById('t').value.trim(),n=calc();
     if(!c||!t||!(n>0)){alert('Entrez votre nom, votre téléphone et le nombre de poulets.');return;}
     if(n>5000){alert('Quantité trop grande.');return;}
     var id='w'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),d=new Date(),ds=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
-    var o={id:{stringValue:id},type:{stringValue:'commande'},who:{stringValue:'Client en ligne'},date:{stringValue:ds},client:{stringValue:c.slice(0,60)},tel:{stringValue:t.slice(0,30)},qty:{integerValue:String(n)},pu:{integerValue:String(Math.round(prix))},recu:{integerValue:'0'},pay:{stringValue:'Espèces'},ts:{integerValue:String(Date.now())}};
+    var o={id:{stringValue:id},type:{stringValue:'commande'},who:{stringValue:'Client en ligne'},date:{stringValue:ds},client:{stringValue:c.slice(0,60)},tel:{stringValue:t.slice(0,30)},qty:{integerValue:String(n)},pu:{integerValue:String(Math.round(cur))},recu:{integerValue:'0'},pay:{stringValue:'Espèces'},ts:{integerValue:String(Date.now())}};
     var l=document.getElementById('l').value,nt=document.getElementById('n').value.trim();
-    if(l){o.livr={stringValue:l};}var tg=(document.getElementById('xp').checked?' [Plumage]':'')+(document.getElementById('xl').checked?' [Livraison]':'');nt=(nt.slice(0,165)+tg).trim();if(nt){o.note={stringValue:nt};}
+    if(l){o.livr={stringValue:l};}var tg=(document.getElementById('xp').checked?' [Plumage]':'')+(document.getElementById('xl').checked?' [Livraison]':'');nt=((curW>0?'(≈ '+kg(curW)+') ':'')+nt.slice(0,150)+tg).trim();if(nt){o.note={stringValue:nt};}
     b.disabled=true;b.textContent='Envoi…';
     fetch(base()+'/reports?documentId='+encodeURIComponent(id)+'&key='+encodeURIComponent(K),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:o})}).then(function(r){
       if(!r.ok){throw 0;}
       try{localStorage.setItem('mp_client',JSON.stringify({c:c.slice(0,60),t:t.slice(0,30),n:((MC&&MC.n)||0)+1}));}catch(e){}
-      var cd=ocodeFmt(ocode(id));app.innerHTML='<div class="box ok"><b>✓ Commande envoyée</b><div class="sm" style="color:inherit;margin-top:6px">'+n+' poulet'+(n>1?'s':'')+' · '+fmt(n*prix+ext(n))+' FCFA'+(document.getElementById('xp').checked?' (déplumage inclus)':'')+(document.getElementById('xl').checked?' (livraison incluse)':'')+'. Le vendeur vous appellera au '+esc(t)+'.</div></div><div class="box" style="text-align:center;background:#FFF6DC"><div class="sm">Votre code de commande</div><div style="font-size:34px;font-weight:800;letter-spacing:.12em;margin:6px 0">'+cd+'</div><div class="sm">Notez ou faites une capture de ce code. Présentez-le au vendeur ou à son gérant pour retirer vos poulets. Il sera valable dès que le vendeur aura confirmé votre commande.</div></div>';
+      var cd=ocodeFmt(ocode(id));app.innerHTML='<div class="box ok"><b>✓ Commande envoyée</b><div class="sm" style="color:inherit;margin-top:6px">'+n+' poulet'+(n>1?'s':'')+' · '+fmt(n*cur+ext(n))+' FCFA'+(curW>0?' · poulets d\'environ '+kg(curW)+' (poids approximatif)':'')+(document.getElementById('xp').checked?' (déplumage inclus)':'')+(document.getElementById('xl').checked?' (livraison incluse)':'')+'. Le vendeur vous appellera au '+esc(t)+'.</div></div><div class="box" style="text-align:center;background:#FFF6DC"><div class="sm">Votre code de commande</div><div style="font-size:34px;font-weight:800;letter-spacing:.12em;margin:6px 0">'+cd+'</div><div class="sm">Notez ou faites une capture de ce code. Présentez-le au vendeur ou à son gérant pour retirer vos poulets. Il sera valable dès que le vendeur aura confirmé votre commande.</div></div>';
     }).catch(function(){b.disabled=false;b.textContent='Envoyer ma commande';alert('Envoi impossible. Vérifiez internet et réessayez.');});
   };
 }).catch(function(){app.innerHTML='<div class="box no">Pas de connexion internet. Réessayez.</div>';});

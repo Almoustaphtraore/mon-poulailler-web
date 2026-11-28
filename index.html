@@ -444,7 +444,7 @@ function vHome(){
   var mk='';
   if(typesNow()!=='ponte'){
     mk='<div class="card"><div class="h2" style="color:var(--green)">Marché</div>'+
-    '<div class="mrow"><div><div class="sm">Prix du jour'+(fbOn()&&p.v?(p.pub>=p.ts?' <span style="color:var(--green);font-weight:600">✓ envoyé</span>':' <span class="mort">⏳</span>'):'')+'</div><div class="mv">'+(p.v?fmt(p.v)+' FCFA':'Non défini')+'</div></div><button class="chip sm" type="button" data-tg="mkp">Modifier</button></div>'+
+    '<div class="mrow"><div><div class="sm">Prix du jour'+(fbOn()&&p.v?(p.pub>=p.ts?' <span style="color:var(--green);font-weight:600">✓ envoyé</span>':' <span class="mort">⏳</span>'):'')+'</div><div class="mv">'+(p.v?fmt(p.v)+(p.v2>0?' · '+fmt(p.v2):'')+' FCFA':'Non défini')+'</div></div><button class="chip sm" type="button" data-tg="mkp">Modifier</button></div>'+
     '<div id="mkp" hidden>'+prixCard()+'</div><div style="height:1px;background:var(--pB);margin:6px 0"></div>'+
     '<div class="mrow"><div><div class="sm">Statut des poulets</div><div class="mv2">'+(stt?esc(STATS[stt.s]||'')+' · '+(stt.cmd?'commandes ouvertes':'commandes fermées'):'Non défini')+'</div></div><button class="chip sm" type="button" data-tg="mks">Modifier</button></div>'+
     '<div id="mks" hidden>'+statCard()+'</div></div>';
@@ -663,6 +663,7 @@ function vVenteForm(id){
   '<div class="fld"><label class="l" for="f_client">Client</label><input class="in" id="f_client" type="text" list="cl_list" autocomplete="off" value="'+esc(d.client)+'" placeholder="Nom du client">'+clDatalist(clientList().map(function(x){return x.nom;}))+'</div>'+
   '<div class="fld"><label class="l" for="f_ctel">Téléphone du client (pour ne pas confondre deux clients du même nom)</label><input class="in" id="f_ctel" type="text" inputmode="tel" autocomplete="off" placeholder="ex. : 76 00 00 00" value="'+esc(d.tel||(cm&&cm.tel)||'')+'"><div id="f_ctl" style="margin-top:6px"></div></div>'+
   '<div class="row"><div><label class="l" for="f_qty">'+W.q+'</label><input class="in" id="f_qty" type="text" inputmode="numeric" value="'+esc(d.qty)+'"></div><div><label class="l" for="f_pu">'+W.p+'</label><input class="in" id="f_pu" type="text" inputmode="decimal" value="'+esc(d.pu)+'"></div></div>'+
+  (prod==='poulet'&&prixList(db.prix).length>1?'<div class="fld" style="margin-top:8px"><div class="sm" style="margin-bottom:4px">Prix du jour (touchez pour remplir) :</div>'+prixList(db.prix).map(function(x,i){return '<button class="chip sm" type="button" data-pq="'+x.v+'">Prix '+(i+1)+' · '+esc(prixLbl(x))+'</button>';}).join(' ')+(prixNote(prixList(db.prix))?'<div class="sm" style="margin-top:4px">'+esc(PW_NOTE)+'</div>':'')+'</div>':'')+
   '<div class="sm fld" style="margin-top:6px">'+(prod==='oeuf'?'Stock d\'œufs après cette vente : ':(prod==='reforme'?'Poules restantes après cette vente : ':'Poulets restants après cette vente : '))+'<b id="f_left">'+(prod==='oeuf'?plat(avail):avail)+'</b></div>'+
   '<div class="fld"'+(prod==='oeuf'?' style="display:none"':'')+'><label class="l" for="f_poids">Poids total en kg (facultatif)</label><input class="in" id="f_poids" type="text" inputmode="decimal" value="'+esc(d.poids)+'" placeholder="ex. : 380"></div>'+
   '<div class="box" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><b>Total de la vente</b><span class="big" style="color:var(--pDk)"><span id="f_total">0</span> <small>FCFA</small></span></div>'+
@@ -681,6 +682,7 @@ function vVenteForm(id){
       return {q:q,t:t,recu:recu,av:av,X:X};
     };
     $('#f').addEventListener('input',calc);$('#f').addEventListener('change',calc);hooks.chip=calc;calc();
+    app.querySelectorAll('[data-pq]').forEach(function(bt){bt.onclick=function(){$('#f_pu').value=bt.dataset.pq;calc();};});
     var ci=$('#f_client'),ctl=$('#f_ctel'),ctx=$('#f_ctl');
     function ctSug(){var L=telNote(ci.value);ctx.innerHTML=(L.length>1?'<div class="sm mort" style="margin-bottom:4px">Plusieurs clients portent ce nom : touchez le bon numéro.</div>':'')+L.map(function(x){return '<button class="chip sm" type="button" data-ct="'+esc(x.tel)+'">📞 '+esc(x.tel)+'</button>';}).join(' ');ctx.querySelectorAll('[data-ct]').forEach(function(bt){bt.onclick=function(){ctl.value=bt.dataset.ct;};});}
     ci.addEventListener('input',ctSug);ci.addEventListener('change',ctSug);ctSug();
@@ -851,7 +853,7 @@ function cleanReport(x){
   else{if(x.prod==='oeuf'){o.prod='oeuf';}o.client=String(x.client||'').slice(0,60);o.qty=Math.max(0,Math.floor(num(x.qty)));o.pu=Math.max(0,num(x.pu));o.recu=Math.max(0,num(x.recu));o.pay=PAYS.indexOf(x.pay)>=0?x.pay:'Espèces';
     if(o.type==='vente'&&x.tel){o.tel=String(x.tel).slice(0,30);}
     if(o.type==='commande'){o.tel=String(x.tel||'').slice(0,30);o.livr=/^\d{4}-\d\d-\d\d$/.test(String(x.livr))?String(x.livr):'';
-      if(o.who==='Client en ligne'&&cfg.role==='owner'&&db.prix&&db.prix.v>0){o.pu=db.prix.v;}}}
+      if(o.who==='Client en ligne'&&cfg.role==='owner'&&db.prix&&db.prix.v>0&&!prixList(db.prix).some(function(z){return z.v===+o.pu;})){o.pu=db.prix.v;}}}
   return o;
 }
 async function refreshOwner(force){
@@ -923,7 +925,7 @@ function vValider(){
   var list=db.pending.slice().sort(function(a,c){return (a.ts||0)-(c.ts||0);});
   var cards=list.map(function(p){
     var h='<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(p.who||'Gérant')+'</b><span class="sm">'+fd(p.date)+'</span></div>'+((function(){var eg=(p.type==='oeuf'||p.prod==='oeuf'),bl=eg?db.bandes.filter(isP):db.bandes,dd=eg?pBandDef():curBande();return bl.length>1?'<div class="fld" style="margin:8px 0 0"><label class="l">Enregistrer dans la vague</label><select class="in sel" data-vg="'+esc(p.id)+'">'+bl.map(function(x){return '<option value="'+esc(x.id)+'"'+(dd&&x.id===dd.id?' selected':'')+'>'+esc(x.nom)+'</option>';}).join('')+'</select></div>':'';})());
-    if(p.type!=='mort'&&p.type!=='oeuf'&&p.prod!=='oeuf'&&db.prix&&db.prix.v&&p.pu&&p.pu!==db.prix.v){h+='<div class="box redbox" style="margin:8px 0"><b>⚠ Prix différent du prix du jour</b><div class="sm" style="color:var(--redDk)">Le gérant a saisi '+fmt(p.pu)+' FCFA, le prix du jour est '+fmt(db.prix.v)+' FCFA.</div></div>';}
+    if(p.type!=='mort'&&p.type!=='oeuf'&&p.prod!=='oeuf'&&db.prix&&db.prix.v&&p.pu&&!prixList(db.prix).some(function(z){return z.v===+p.pu;})){h+='<div class="box redbox" style="margin:8px 0"><b>⚠ Prix différent du prix du jour</b><div class="sm" style="color:var(--redDk)">Le gérant a saisi '+fmt(p.pu)+' FCFA, le prix du jour est '+prixList(db.prix).map(function(z){return fmt(z.v);}).join(' ou ')+' FCFA.</div></div>';}
     if(p.type==='oeuf'){
       h+='<div class="box" style="margin:10px 0"><b>🥚 '+fmt(p.n)+' œufs ramassés, '+fmt(p.casses||0)+' cassés</b>'+(p.note?'<br><span class="sm">'+esc(p.note)+'</span>':'')+'</div>'+
         '<div class="row"><div><label class="l">Œufs ramassés</label><input class="in" type="text" inputmode="numeric" data-f="'+esc(p.id)+'" value="'+p.n+'"></div><div><label class="l">Œufs cassés</label><input class="in" type="text" inputmode="numeric" data-fc="'+esc(p.id)+'" value="'+(p.casses||0)+'"></div></div>'+
@@ -1077,7 +1079,7 @@ function vWCmd(){
     var calc=function(){var q=Math.floor(num($('#f_qty').value)),X=xRead(),t=Math.round(q*num($('#f_pu').value))+(X.pl?PLU*q:0)+(X.lv&&q>0?LIV:0);$('#f_total').textContent=fmt(t);return {q:q,t:t,X:X};};
     $('#f').addEventListener('input',calc);$('#f').addEventListener('change',calc);if(E){calc();}else{wPrixInit(calc);}wClientBind();
     $('#save').onclick=function(){
-      var c=calc(),pu=E?E.pu:wPrix(),cl=$('#f_client').value.trim();
+      var c=calc(),pu=E?E.pu:wPuNow(),cl=$('#f_client').value.trim();
       if(!cl){toast('Saisissez le nom du client');return;}
       if(!(c.q>0)){toast('Saisissez le nombre de poulets');return;}
       if(!(pu>0)){toast('Prix du jour non reçu : connectez-vous à internet puis réessayez');return;}
@@ -1187,7 +1189,7 @@ function vWSetup(){
 function vWHome(){
   var q=pendingQ(),list=cfg.queue.filter(function(x){return !(x.data.type==='commande'&&(x.rej||(cfg.mydec&&x.id in cfg.mydec&&+cfg.mydec[x.id]===0)));}).reverse().slice(0,20);
   var html='<div class="screen"><div class="top"><div style="display:flex;align-items:center;gap:10px"><div class="logo" style="width:44px;height:44px">'+LOGO+'</div><h1 style="font-size:22px">Bonjour '+esc(cfg.worker.who)+'</h1></div></div>'+
-  (wT()==='ponte'?'':'<div class="box" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center"><span><b>Prix du jour</b><div class="sm" style="color:var(--pDk)">'+(wPrix()?esc(wPrixNote()):(cfg.pullErr?esc(cfg.pullErr):'Pas encore reçu : ouvrez l\'application avec internet.'))+'</div></span><span class="big">'+(wPrix()?fmt(wPrix())+' <small>FCFA</small>':'—')+'</span></div>')+
+  (wT()==='ponte'?'':'<div class="box" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center"><span><b>Prix du jour</b><div class="sm" style="color:var(--pDk)">'+(wPrix()?esc(wPrixNote()):(cfg.pullErr?esc(cfg.pullErr):'Pas encore reçu : ouvrez l\'application avec internet.'))+'</div>'+(prixNote(wPrices())?'<div class="sm" style="color:var(--pDk)">'+esc(PW_NOTE)+'</div>':'')+'</span>'+(wPrices().length>1?'<span style="text-align:right">'+wPrices().map(function(x){return '<div><b style="font-size:20px">'+fmt(x.v)+'</b> <small>F</small>'+(x.w>0?'<div class="sm">≈ '+kgTxt(x.w)+'</div>':'')+'</div>';}).join('')+'</span>':'<span class="big">'+(wPrix()?fmt(wPrix())+' <small>FCFA</small>':'—')+'</span>')+'</div>')+
   updBox()+wNoticeBox()+(wT()==='ponte'?'':wStatCard())+wDebtBox()+
   '<div class="box" style="margin-bottom:14px">'+(q.length?'⏳ <b>'+q.length+'</b> saisie'+(q.length>1?'s':'')+' en attente d\'envoi<div class="sm" style="color:var(--pDk);margin-top:4px">'+esc(cfg.flushErr||'Elle sera envoyée dès que le réseau revient.')+'</div>':'✓ Tout est envoyé au promoteur.')+'</div>'+
   '<a class="btn red" href="#/wmort" style="height:64px;font-size:18px">Signaler une mortalité</a>'+
@@ -1262,7 +1264,7 @@ function vWVente(prod){
     var calc=function(){var q=Math.floor(num($('#f_qty').value)),X=E?{pl:false,lv:false,fr:false}:xRead(),t=Math.round(q*num($('#f_pu').value))+(X.pl?PLU*q:0)+(X.lv&&q>0?LIV:0);$('#f_total').textContent=fmt(t);return {q:q,t:t,X:X};};
     $('#f').addEventListener('input',calc);$('#f').addEventListener('change',calc);if(!E&&!FO){wPrixInit(calc);}else{calc();}wClientBind();
     $('#save').onclick=function(){
-      var c=calc(),pu=E?num($('#f_pu').value):(FO?FO.o.pu:wPrix());
+      var c=calc(),pu=E?num($('#f_pu').value):(FO?FO.o.pu:wPuNow());
       if(!(c.q>0)){toast(E?'Saisissez le nombre de plateaux':'Saisissez le nombre de poulets');return;}
       if(!(pu>0)){toast(E?'Saisissez le prix du plateau':'Prix du jour non reçu : connectez-vous à internet puis réessayez');return;}
       var rv=$('#f_recu').value.trim(),pay=chipVal('pay'),recu=rv===''?(pay==='À crédit'?0:c.t):Math.round(num(rv));
@@ -2382,14 +2384,24 @@ app.addEventListener('change',function(e){
 });
 /* ---------- Prix du jour (fixé par le promoteur) ---------- */
 function fbOn(){return !!(cfg.fb&&cfg.fb.proj&&cfg.fb.key&&canAdv());}
+function kgTxt(g){g=+g||0;if(!(g>0)){return '';}return String(Math.round(g/10)/100).replace('.',',')+' kg';}
+function prixList(p){var a=[];if(p&&p.v>0){a.push({v:p.v,w:+p.w||0});}if(p&&p.v2>0){a.push({v:p.v2,w:+p.w2||0});}return a;}
+function prixLbl(x){return fmt(x.v)+' F'+(x.w>0?' · environ '+kgTxt(x.w):'');}
+var PW_NOTE='Poids approximatif : il peut varier légèrement d\'un poulet à l\'autre.';
+function prixNote(a){return a.some(function(x){return x.w>0;})?PW_NOTE:'';}
+function wPrices(){var s=cfg.state;return prixList(s&&s.prix>0?{v:s.prix,w:s.poids,v2:s.prix2,w2:s.poids2}:null);}
+function kgIn(g){return g>0?String(g/1000).replace('.',','):'';}
 function prixStatus(){
   var p=db.prix;if(!p||!p.v){return 'Aucun prix défini.';}
-  return '<b>'+fmt(p.v)+' FCFA</b> depuis le '+fdl(p.ts)+(fbOn()?(p.err?' · <span class="mort">'+esc(p.err)+'</span>':(p.pub>=p.ts?' · ✓ envoyé aux gérants à '+hm(p.pub):' · ⏳ en attente d\'envoi')):'');
+  return '<b>'+prixList(p).map(prixLbl).join('</b> et <b>')+'</b> depuis le '+fdl(p.ts)+(fbOn()?(p.err?' · <span class="mort">'+esc(p.err)+'</span>':(p.pub>=p.ts?' · ✓ envoyé aux gérants à '+hm(p.pub):' · ⏳ en attente d\'envoi')):'');
 }
 function prixCard(){
   var p=db.prix||{},on=fbOn();
   return '<div class="card"><div class="h2">Prix du jour</div><div class="sm" style="margin-bottom:10px">'+(on?'Vos gérants vendent à ce prix et ne peuvent pas le modifier.':'Prix proposé par défaut dans vos ventes.')+'</div>'+
-  '<div class="row" style="align-items:center"><input class="in" id="prixIn" type="text" inputmode="decimal" placeholder="Prix par poulet (FCFA)" value="'+(p.v?esc(p.v):'')+'"><button class="btn sm" type="button" id="prixBtn" style="flex:none;width:120px">'+(on?'Publier':'Enregistrer')+'</button></div>'+
+  '<div class="row fld"><div><label class="l" for="prixIn">Prix 1 par poulet (FCFA)</label><input class="in" id="prixIn" type="text" inputmode="decimal" value="'+(p.v?esc(p.v):'')+'"></div><div><label class="l" for="prixW">Poids environ (kg)</label><input class="in" id="prixW" type="text" inputmode="decimal" placeholder="ex. : 1,2" value="'+kgIn(p.w)+'"></div></div>'+
+  '<div class="row fld"><div><label class="l" for="prixIn2">Prix 2 (facultatif)</label><input class="in" id="prixIn2" type="text" inputmode="decimal" value="'+(p.v2?esc(p.v2):'')+'"></div><div><label class="l" for="prixW2">Poids environ (kg)</label><input class="in" id="prixW2" type="text" inputmode="decimal" placeholder="ex. : 1,8" value="'+kgIn(p.w2)+'"></div></div>'+
+  '<div class="sm" style="margin-bottom:8px">Le poids est une indication : le client et les gérants voient « poids approximatif ». Laissez le prix 2 vide si vous n\'avez qu\'un prix.</div>'+
+  '<button class="btn sm" type="button" id="prixBtn">'+(on?'Publier':'Enregistrer')+'</button>'+
   '<div class="sm" id="prixSt" style="margin-top:8px">'+prixStatus()+'</div></div>';
 }
 var pubing=false;
@@ -2401,7 +2413,7 @@ async function publishState(silent){
   pubing=true;var ok=false;
   try{
     var tk=await ownerToken(),o={ts:Date.now()};
-    if(p&&p.v){o.prix=p.v;o.prixTs=p.ts;}
+    if(p&&p.v){o.prix=p.v;o.prixTs=p.ts;o.poids=p.w||0;o.prix2=p.v2||0;o.poids2=p.w2||0;}
     var tn=db.bandes.length?typesNow():'';if(tn){o.types=tn;}
     if(st){o.statut=STKEY[st.s]||'croissance';o.cmd=st.cmd?1:0;o.msg=st.msg||'';o.dispo=st.showDispo?(st.dispo||0):0;o.statTs=st.ts;}
     var qs=Object.keys(o).concat(o.msg===''?[]:[]).map(function(k){return 'updateMask.fieldPaths='+k;}).join('&');
@@ -2421,7 +2433,9 @@ function bindPrix(){
   b.onclick=async function(){
     var v=Math.round(num($('#prixIn').value));
     if(!(v>0)){toast('Saisissez le prix par poulet');return;}
-    db.prix={v:v,ts:Date.now(),pub:0};save();
+    var v2=Math.round(num(($('#prixIn2')||{}).value)),w=Math.round(num(($('#prixW')||{}).value)*1000),w2=Math.round(num(($('#prixW2')||{}).value)*1000);
+    if(v2<0||w<0||w2<0||v>=1e7||v2>=1e7||w>=1e5||w2>=1e5){toast('Vérifiez les prix et les poids');return;}
+    db.prix={v:v,w:w>0?w:0,v2:v2>0?v2:0,w2:v2>0&&w2>0?w2:0,ts:Date.now(),pub:0};save();
     var el=$('#prixSt');if(el){el.innerHTML=prixStatus();}
     if(fbOn()){toast('Envoi du prix…');var ok=await publishState(false);toast(ok?'Prix envoyé aux gérants':(db.prix.err||'Sera envoyé dès que le réseau revient'));}
     else{toast('Prix enregistré');}
@@ -2438,9 +2452,9 @@ async function workerPull(){
     if(r.status===404){return false;}
     if(!r.ok){cfg.pullErr=r.status===403?'Le prix n\'est pas encore disponible : le promoteur doit mettre à jour la configuration':'Erreur du serveur ('+r.status+')';saveCfg();return false;}
     var j=await r.json(),s=fromFs(j.fields),old=cfg.state||{},ch=false;
-    var n={types:old.types,prix:old.prix||0,prixTs:old.prixTs||0,got:Date.now(),statut:old.statut,cmd:old.cmd,msg:old.msg,dispo:old.dispo,statTs:old.statTs};
+    var n={types:old.types,prix:old.prix||0,prixTs:old.prixTs||0,prix2:old.prix2||0,poids:old.poids||0,poids2:old.poids2||0,got:Date.now(),statut:old.statut,cmd:old.cmd,msg:old.msg,dispo:old.dispo,statTs:old.statTs};
     if(s.types){n.types=String(s.types);if(old.types!==n.types){ch=true;}}
-    if(s.prix>0&&s.prix<1e7){n.prix=s.prix;n.prixTs=s.prixTs||0;if(old.prix!==n.prix||old.prixTs!==n.prixTs){ch=true;}}
+    if(s.prix>0&&s.prix<1e7){n.prix=s.prix;n.prixTs=s.prixTs||0;n.prix2=(s.prix2>0&&s.prix2<1e7)?s.prix2:0;n.poids=(s.poids>0&&s.poids<1e5)?s.poids:0;n.poids2=(s.poids2>0&&s.poids2<1e5)?s.poids2:0;if(old.prix!==n.prix||old.prixTs!==n.prixTs||(old.prix2||0)!==n.prix2||(old.poids||0)!==n.poids||(old.poids2||0)!==n.poids2){ch=true;}}
     if(s.statTs){
       n.statut=s.statut;n.cmd=s.cmd?1:0;n.msg=s.msg||'';n.dispo=s.dispo||0;n.statTs=s.statTs;
       if(old.statTs!==n.statTs||old.dispo!==n.dispo){ch=true;}
@@ -2459,13 +2473,18 @@ function wNoticeBox(){
   return '<div class="box" style="margin-bottom:14px;background:var(--amberBg);color:var(--amber);display:flex;justify-content:space-between;gap:8px;align-items:center"><span>🔔 <b>'+esc(n.t)+'</b></span><button class="chip sm" type="button" data-dnotice="1">OK</button></div>';
 }
 function wPrixField(){
-  var p=wPrix();
+  var p=wPrix(),L=wPrices();
+  if(L.length>1){return '<div><label class="l" for="f_pu">Prix</label>'+wSelHtml(L,'')+'</div>';}
   return '<div><label class="l" for="f_pu">Prix du jour</label><input class="in" id="f_pu" type="text" readonly value="'+(p||'')+'" style="background:var(--pBg);font-weight:700" placeholder="—"></div>';
 }
+function wSelHtml(L,cur){return '<select class="in" id="f_pu" style="font-weight:700">'+L.map(function(x){return '<option value="'+x.v+'"'+(String(x.v)===String(cur)?' selected':'')+'>'+esc(prixLbl(x))+'</option>';}).join('')+'</select>';}
+function wPuNow(){var f=$('#f_pu');return (f&&num(f.value))||wPrix();}
 function wPrixInit(calc){
   var note=$('#f_pxn');
-  var show=function(){var p=wPrix(),f=$('#f_pu');if(f){f.value=p||'';}
-    if(note){note.innerHTML=p?esc(wPrixNote()):'<b class="mort">Prix du jour non reçu.</b> Ouvrez l\'application avec internet puis réessayez.';}
+  var show=function(){var p=wPrix(),f=$('#f_pu'),L=wPrices();
+    if(f&&L.length>1){var cur=f.value;if(f.tagName==='SELECT'){f.outerHTML=wSelHtml(L,cur);}else{f.outerHTML=wSelHtml(L,cur||L[0].v);var l=f.parentNode&&f.parentNode.querySelector('label');if(l){l.textContent='Prix';}}}
+    else if(f){if(f.tagName==='SELECT'){f.outerHTML='<input class="in" id="f_pu" type="text" readonly style="background:var(--pBg);font-weight:700">';f=$('#f_pu');}f.value=p||'';}
+    if(note){note.innerHTML=p?esc(wPrixNote())+(prixNote(L)?'<br>'+esc(PW_NOTE):''):'<b class="mort">Prix du jour non reçu.</b> Ouvrez l\'application avec internet puis réessayez.';}
     calc();};
   show();
   workerPull().then(function(ch){if(ch||!wPrix()){show();}});
@@ -2503,7 +2522,7 @@ function bindStat(){
 /* ---------- Centre : mises à jour + comptage des appareils ---------- */
 var CENTER={proj:'poulebox',key:'AIzaSyDaAkRRkGchPMrBw6oVKb4fhSFb2qptuWM'};
 function cenOn(){return !!(CENTER.proj&&CENTER.key);}
-var WEBVER='3.19.0 web';
+var WEBVER='3.20.0 web';
 function isWeb(){return !(window.AndroidBridge&&window.AndroidBridge.appInfo);}
 function appInfo(){if(isWeb()){return {name:WEBVER,code:999999};}try{var s=window.AndroidBridge&&window.AndroidBridge.appInfo&&window.AndroidBridge.appInfo();if(s){var a=String(s).split('|');return {name:a[0],code:parseInt(a[1],10)||0};}}catch(e){}return null;}
 function devId(){if(isWeb()){return normDev(getDev());}try{return String((window.AndroidBridge&&window.AndroidBridge.deviceId&&window.AndroidBridge.deviceId())||'').replace(/[^A-Z0-9]/g,'');}catch(e){return '';}}
