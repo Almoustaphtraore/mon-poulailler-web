@@ -926,6 +926,8 @@ function vValider(){
   var cards=list.map(function(p){
     var h='<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(p.who||'Gérant')+'</b><span class="sm">'+fd(p.date)+'</span></div>'+((function(){var eg=(p.type==='oeuf'||p.prod==='oeuf'),bl=eg?db.bandes.filter(isP):db.bandes,dd=eg?pBandDef():curBande();return bl.length>1?'<div class="fld" style="margin:8px 0 0"><label class="l">Enregistrer dans la vague</label><select class="in sel" data-vg="'+esc(p.id)+'">'+bl.map(function(x){return '<option value="'+esc(x.id)+'"'+(dd&&x.id===dd.id?' selected':'')+'>'+esc(x.nom)+'</option>';}).join('')+'</select></div>':'';})());
     if(p.type!=='mort'&&p.type!=='oeuf'&&p.prod!=='oeuf'&&db.prix&&db.prix.v&&p.pu&&!prixList(db.prix).some(function(z){return z.v===+p.pu;})){h+='<div class="box redbox" style="margin:8px 0"><b>⚠ Prix différent du prix du jour</b><div class="sm" style="color:var(--redDk)">Le gérant a saisi '+fmt(p.pu)+' FCFA, le prix du jour est '+prixList(db.prix).map(function(z){return fmt(z.v);}).join(' ou ')+' FCFA.</div></div>';}
+    if(p.type==='commande'){var sus=[];if(+p.qty>100){sus.push('quantité très grande ('+p.qty+')');}if(p.who==='Client en ligne'&&String(p.tel||'').replace(/\D/g,'').length!==8){sus.push('numéro de téléphone invalide');}if(p.who==='Client en ligne'&&String(p.client||'').trim().length<2){sus.push('nom trop court');}
+      if(sus.length){h+='<div class="box redbox" style="margin:8px 0"><b>⚠ Commande suspecte</b><div class="sm" style="color:var(--redDk)">'+esc(sus.join(' · '))+'. Vérifiez en appelant le client avant de valider, ou rejetez.</div></div>';}}
     if(p.type==='oeuf'){
       h+='<div class="box" style="margin:10px 0"><b>🥚 '+fmt(p.n)+' œufs ramassés, '+fmt(p.casses||0)+' cassés</b>'+(p.note?'<br><span class="sm">'+esc(p.note)+'</span>':'')+'</div>'+
         '<div class="row"><div><label class="l">Œufs ramassés</label><input class="in" type="text" inputmode="numeric" data-f="'+esc(p.id)+'" value="'+p.n+'"></div><div><label class="l">Œufs cassés</label><input class="in" type="text" inputmode="numeric" data-fc="'+esc(p.id)+'" value="'+(p.casses||0)+'"></div></div>'+
@@ -2523,7 +2525,7 @@ function bindStat(){
 /* ---------- Centre : mises à jour + comptage des appareils ---------- */
 var CENTER={proj:'poulebox',key:'AIzaSyDaAkRRkGchPMrBw6oVKb4fhSFb2qptuWM'};
 function cenOn(){return !!(CENTER.proj&&CENTER.key);}
-var WEBVER='3.20.1 web';
+var WEBVER='3.21.0 web';
 function isWeb(){return !(window.AndroidBridge&&window.AndroidBridge.appInfo);}
 function appInfo(){if(isWeb()){return {name:WEBVER,code:999999};}try{var s=window.AndroidBridge&&window.AndroidBridge.appInfo&&window.AndroidBridge.appInfo();if(s){var a=String(s).split('|');return {name:a[0],code:parseInt(a[1],10)||0};}}catch(e){}return null;}
 function devId(){if(isWeb()){return normDev(getDev());}try{return String((window.AndroidBridge&&window.AndroidBridge.deviceId&&window.AndroidBridge.deviceId())||'').replace(/[^A-Z0-9]/g,'');}catch(e){return '';}}
