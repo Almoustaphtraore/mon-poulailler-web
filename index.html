@@ -1038,7 +1038,7 @@ function vEmployes(){
   var html='<div class="screen"><div class="ttl"><a class="back" href="#/accueil" aria-label="Retour">‹</a><h1>Gérants</h1></div>'+
   '<div class="sm" style="margin-bottom:14px">Vos gérants envoient leurs ventes, mortalités et commandes par internet. Vous les validez dans l\'onglet « À valider ».</div>'+
   '<a class="btn alt" href="#/activite">Voir l\'activité de chaque gérant</a>'+
-  connTop()+'<div class="card" id="advcard"'+(((cfg.fb||{}).auto||!(cfg.fb||{}).proj)?' style="display:none"':'')+'><div class="h2">Votre base en ligne (Firebase)</div>'+
+  connTop()+(cfg.gpubErr?'<div class="box redbox" style="margin-bottom:12px"><b>Dettes et décisions non envoyées aux gérants</b><div class="sm" style="color:var(--redDk)">'+esc(cfg.gpubErr)+'</div></div>':'')+'<div class="card" id="advcard"'+(((cfg.fb||{}).auto||!(cfg.fb||{}).proj)?' style="display:none"':'')+'><div class="h2">Votre base en ligne (Firebase)</div>'+
   '<div class="fld"><label class="l" for="f_proj">ID du projet</label><input class="in" id="f_proj" type="text" autocapitalize="none" autocomplete="off" value="'+esc(f.proj||'')+'" placeholder="ex. poulebox-ab123"></div>'+
   '<div class="fld"><label class="l" for="f_key">Clé API (apiKey)</label><input class="in" id="f_key" type="text" autocapitalize="none" autocomplete="off" value="'+esc(f.key||'')+'" placeholder="AIza..."></div>'+
   '<div class="fld"><label class="l" for="f_mail">Votre e-mail Firebase</label><input class="in" id="f_mail" type="email" autocapitalize="none" value="'+esc(f.mail||'')+'"></div>'+
@@ -1245,7 +1245,7 @@ function vWHome(){
   (wT()==='ponte'?'':((cfg.state&&cfg.state.statTs&&!cfg.state.cmd)?'<div class="btn alt" style="height:64px;font-size:18px;opacity:.55">Commandes fermées</div>':'<a class="btn alt" href="#/wcmd" style="height:64px;font-size:18px">Prendre une commande</a>'))+
   '<a class="btn alt" href="#/wcode">🔎 Retrouver une commande</a>'+'<a class="btn alt" href="#/wdettes">Mes dettes</a>'+
   (q.length?'<button class="btn alt" type="button" data-wflush="1">Envoyer maintenant</button>':'')+
-  '<div class="sm" style="margin:6px 0 16px">Le promoteur vérifie puis valide chaque saisie.</div>'+
+  '<div class="sm" style="margin:6px 0 16px">Le promoteur vérifie puis valide chaque saisie.<br>'+(cfg.pullErr?'<span style="color:var(--red)">Décisions non reçues : '+esc(cfg.pullErr)+'</span>':(cfg.decAt?'Décisions du promoteur : à jour à '+hm(cfg.decAt):'Décisions du promoteur : pas encore reçues'))+'</div>'+
   '<h2 class="h2">Mes dernières saisies</h2>'+
   (list.length?list.map(function(x){var d=x.data;
     return '<div class="item"><div class="main"><div class="t'+(d.type==='mort'?' mort':'')+'">'+repLabel(d)+'</div><div class="d">'+fd(d.date)+repDetail(d)+'</div>'+((d.type==='commande'&&cfg.mydec&&+cfg.mydec[x.id]===1)?'<button class="chip sm" type="button" data-wedit="'+esc(x.id)+'" style="margin-top:6px">✏️ Modifier</button>':'')+'</div><div class="r"><span class="tag" style="background:'+(cfg.mydec&&cfg.mydec[x.id]===0?'var(--redBg,#FDECEC);color:var(--red)':(x.sent?'var(--greenBg);color:var(--greenDk)':'var(--amberBg);color:var(--amber)'))+'">'+(function(){var dv=cfg.mydec&&cfg.mydec[x.id];return dv===1?'Validée ✓':(dv===0?'Rejetée ✗':(x.sent?'Envoyé ✓':'En attente'));})()+'</span>'+(d.type==='commande'?'<a class="chip sm" href="#/wrecu/'+esc(d.id)+'" style="margin-top:6px;display:inline-block;text-decoration:none">Reçu</a>':'')+'</div></div>';}).join(''):'<div class="empty">Aucune saisie pour le moment.</div>')+
@@ -1327,7 +1327,7 @@ app.addEventListener('click',function(e){
   if((el=t.closest('[data-ok]'))){validateReport(el.dataset.ok,true);return;}
   if((el=t.closest('[data-no]'))){var rid=el.dataset.no;if(confirm('Rejeter cette saisie ?')){validateReport(rid,false);}return;}
   if(t.closest('[data-sync]')){toast('Actualisation…');ownerSync(false).then(function(a){if(a!==null){toast(a?a+' nouvelle'+(a>1?'s':'')+' saisie'+(a>1?'s':''):'Rien de nouveau');}route();});return;}
-  if((el=t.closest('[data-cmdno]'))){var cid=el.dataset.cmdno;if(confirm('Annuler cette commande ? (Si un acompte a été reçu, pensez à le rendre.)')){var co=db.commandes.filter(function(x){return x.id===cid;})[0];db.commandes=db.commandes.filter(function(x){return x.id!==cid;});if(co){pubOrder(co,'cancel');}save();toast('Commande annulée');route();}return;}
+  if((el=t.closest('[data-cmdno]'))){var cid=el.dataset.cmdno;if(confirm('Annuler cette commande ? (Si un acompte a été reçu, pensez à le rendre.)')){var co=db.commandes.filter(function(x){return x.id===cid;})[0];db.commandes=db.commandes.filter(function(x){return x.id!==cid;});if(co){pubOrder(co,'cancel');if(co.who&&co.who!=='Client en ligne'){db.dec=db.dec||[];db.dec.push({id:co.id,who:co.who,ok:0,ts:Date.now()});}}save();if(co){publishState(true);publishDebts();}toast('Commande annulée');route();}return;}
   if((el=t.closest('[data-wedit]'))){var it0=cfg.queue.filter(function(x){return x.id===el.dataset.wedit;})[0];if(it0){var cd0=xMod(it0.data.note)||ocode(it0.id),d0=latestOrd(cd0)||it0.data;startEdit(cd0,d0);}return;}
   if(t.closest('[data-wflush]')){toast('Envoi en cours…');workerFlush(false).then(function(){route();});return;}
   if(t.closest('[data-wreset]')){
@@ -2463,7 +2463,8 @@ function prixCard(){
   '<div class="sm" id="prixSt" style="margin-top:8px">'+prixStatus()+'</div></div>';
 }
 var pubing=false;
-function statPending(){var p=db.prix,st=db.stat;return !!((db.bandes.length&&db.typesPub!==typesNow())||(p&&p.v&&!(p.pub>=p.ts))||(st&&(!(st.pub>=st.ts)||st.dispoPub!==st.dispo)));}
+function decStr(){return JSON.stringify((db.dec||[]).slice(-150).map(function(x){return [x.id,x.ok];}));}
+function statPending(){var p=db.prix,st=db.stat;return !!((db.dec&&db.dec.length&&db.decPubH!==decStr())||(db.bandes.length&&db.typesPub!==typesNow())||(p&&p.v&&!(p.pub>=p.ts))||(st&&(!(st.pub>=st.ts)||st.dispoPub!==st.dispo)));}
 async function publishState(silent){
   flushOrders();
   var p=db.prix,st=db.stat;
@@ -2473,12 +2474,13 @@ async function publishState(silent){
     var tk=await ownerToken(),o={ts:Date.now()};
     if(p&&p.v){o.prix=p.v;o.prixTs=p.ts;o.poids=p.w||'';o.prix2=p.v2||0;o.poids2=p.w2||'';}
     var tn=db.bandes.length?typesNow():'';if(tn){o.types=tn;}
+    if(db.dec&&db.dec.length){o.decs=decStr();}
     if(st){o.statut=STKEY[st.s]||'croissance';o.cmd=st.cmd?1:0;o.msg=st.msg||'';o.dispo=st.showDispo?(st.dispo||0):0;o.statTs=st.ts;}
     var qs=Object.keys(o).concat(o.msg===''?[]:[]).map(function(k){return 'updateMask.fieldPaths='+k;}).join('&');
     var r=await fetchT(fsBase(cfg.fb.proj)+pre(cfg.fb)+'/pub/state?'+qs+'&key='+encodeURIComponent(cfg.fb.key),
       {method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},body:JSON.stringify(toFs(o))});
     var er=r.ok?'':(r.status===403?'Envoi refusé : mettez à jour les règles Firebase':'Erreur du serveur ('+r.status+')');
-    if(r.ok){ok=true;var now=Date.now();if(tn){db.typesPub=tn;}if(p){p.pub=now;delete p.err;}if(st){st.pub=now;st.dispoPub=st.dispo;delete st.err;}}
+    if(r.ok){ok=true;var now=Date.now();if(o.decs){db.decPubH=o.decs;}if(tn){db.typesPub=tn;}if(p){p.pub=now;delete p.err;}if(st){st.pub=now;st.dispoPub=st.dispo;delete st.err;}}
     else{if(p){p.err=er;}if(st){st.err=er;}}
   }catch(e){if(!silent){var m=errMsg(e);if(p){p.err=m;}if(st){st.err=m;}}}
   finally{pubing=false;}
@@ -2518,7 +2520,9 @@ async function workerPull(){
       if(old.statTs!==n.statTs||old.dispo!==n.dispo){ch=true;}
       if(old.statTs&&old.statTs!==n.statTs){cfg.state=n;setNotice((STLBL[n.statut]||'Statut mis à jour')+' · '+(n.cmd?'commandes ouvertes':'commandes fermées')+(n.msg?' · '+n.msg:''));}
     }
-    cfg.state=n;cfg.pullErr='';saveCfg();return ch;
+    var dch=false;
+    if(s.decs){try{var all={};JSON.parse(s.decs).forEach(function(x){all[x[0]]=x[1];});var mine={};cfg.queue.forEach(function(x){if(x.id in all){mine[x.id]=all[x.id];}});dch=applyDec(mine,!cfg.mydec);if(!cfg.mydec){cfg.mydec={};}}catch(e){}}
+    cfg.state=n;cfg.pullErr='';cfg.decAt=Date.now();saveCfg();return ch||dch;
   }catch(e){cfg.pullErr=errMsg(e);saveCfg();return false;}
 }
 function wStatCard(){
@@ -2580,7 +2584,7 @@ function bindStat(){
 /* ---------- Centre : mises à jour + comptage des appareils ---------- */
 var CENTER={proj:'poulebox',key:'AIzaSyDaAkRRkGchPMrBw6oVKb4fhSFb2qptuWM'};
 function cenOn(){return !!(CENTER.proj&&CENTER.key);}
-var WEBVER='3.23.0 web';
+var WEBVER='3.23.1 web';
 function isWeb(){return !(window.AndroidBridge&&window.AndroidBridge.appInfo);}
 function appInfo(){if(isWeb()){return {name:WEBVER,code:999999};}try{var s=window.AndroidBridge&&window.AndroidBridge.appInfo&&window.AndroidBridge.appInfo();if(s){var a=String(s).split('|');return {name:a[0],code:parseInt(a[1],10)||0};}}catch(e){}return null;}
 function devId(){if(isWeb()){return normDev(getDev());}try{return String((window.AndroidBridge&&window.AndroidBridge.deviceId&&window.AndroidBridge.deviceId())||'').replace(/[^A-Z0-9]/g,'');}catch(e){return '';}}
@@ -2981,13 +2985,23 @@ async function publishDebts(){
       var qs=Object.keys(o).map(function(k){return 'updateMask.fieldPaths='+k;}).join('&');
       var r=await fetchT(fsBase(cfg.fb.proj)+pre(cfg.fb)+'/g/'+gTok(t.n)+'?'+qs+'&key='+encodeURIComponent(cfg.fb.key),
         {method:'PATCH',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},body:JSON.stringify(toFs(o))});
-      if(r.ok){cfg.gpub[t.n]=t.h;any=true;saveCfg();}else{break;}
+      if(r.ok){cfg.gpub[t.n]=t.h;any=true;cfg.gpubErr='';saveCfg();}else{cfg.gpubErr=r.status===403?'Envoi aux gérants refusé : mettez à jour les règles Firebase':'Erreur du serveur ('+r.status+')';saveCfg();break;}
     }
-  }catch(e){}
+  }catch(e){cfg.gpubErr=errMsg(e);saveCfg();}
   finally{gpubing=false;}
   return any;
 }
 /* côté gérant */
+function applyDec(dm,quiet){
+  var od=cfg.mydec,nw=0,rj=0,ch=false;
+  Object.keys(dm).forEach(function(k){if(!od||!(k in od)){if(od&&!quiet){if(dm[k]){nw++;}else{rj++;}}ch=true;}else if(+od[k]!==+dm[k]){ch=true;}});
+  var m=Object.assign({},od||{},dm),ks=Object.keys(m);if(ks.length>400){var m2={};ks.slice(-300).forEach(function(k){m2[k]=m[k];});m=m2;}
+  cfg.mydec=m;
+  var n0=cfg.queue.length;cfg.queue.forEach(function(x){if(x.data.type==='commande'&&(x.id in m)&&+m[x.id]===0){x.rej=1;}});cfg.queue=cfg.queue.filter(function(x){return !x.rej;});
+  if(cfg.queue.length!==n0){ch=true;}
+  if(nw||rj){setNotice((nw?nw+' saisie'+(nw>1?'s validée':' validée')+(nw>1?'s':''):'')+(nw&&rj?' · ':'')+(rj?rj+' rejetée'+(rj>1?'s':''):''));}
+  return ch;
+}
 async function workerPullDebt(){
   if(!cfg.worker||!cfg.worker.tok){cfg.mydebt=null;return false;}
   try{
@@ -2997,9 +3011,7 @@ async function workerPullDebt(){
     var j=await r.json(),s=fromFs(j.fields),ls=[];
     try{ls=JSON.parse(s.lines||'[]');}catch(e){}
     var dm={};try{JSON.parse(s.dec||'[]').forEach(function(x){dm[x[0]]=x[1];});}catch(e){}
-    var od=cfg.mydec,nw=0,rj=0;if(od){Object.keys(dm).forEach(function(k){if(!(k in od)){if(dm[k]){nw++;}else{rj++;}}});}
-    var oldDec=JSON.stringify(cfg.mydec);cfg.mydec=dm;cfg.queue.forEach(function(x){if(x.data.type==='commande'&&(x.id in dm)&&+dm[x.id]===0){x.rej=1;}});cfg.queue=cfg.queue.filter(function(x){return !x.rej;});
-    if(nw||rj){setNotice((nw?nw+' saisie'+(nw>1?'s validée':' validée')+(nw>1?'s':''):'')+(nw&&rj?' · ':'')+(rj?rj+' rejetée'+(rj>1?'s':''):''));}
+    var oldDec=JSON.stringify(cfg.mydec);applyDec(dm,false);
     var oldh=JSON.stringify([cfg.mydebt&&cfg.mydebt.total,cfg.mydebt&&cfg.mydebt.lines,JSON.parse(oldDec||'null')]),had=!!cfg.mydebt;
     cfg.mydebt={total:Math.max(0,+s.total||0),lines:ls.slice(0,60),ts:s.ts||0,got:Date.now()};cfg.mydebtErr='';saveCfg();return !had||oldh!==JSON.stringify([cfg.mydebt.total,cfg.mydebt.lines,cfg.mydec]);
   }catch(e){cfg.mydebtErr=errMsg(e);saveCfg();return false;}
