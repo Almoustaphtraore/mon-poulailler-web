@@ -513,6 +513,32 @@ function vHome(){
     app.querySelectorAll('[data-tg]').forEach(function(el){el.onclick=function(){var t=document.getElementById(el.dataset.tg);if(t){t.hidden=!t.hidden;}};});
     refreshOwner(false);publishState(true);publishDebts();syncPoll();}};
 }
+function notifSt(){try{var B=window.AndroidBridge;if(B&&B.notifStatus){return JSON.parse(B.notifStatus()||'{}');}}catch(e){}return null;}
+function notifCard(){
+  var B=window.AndroidBridge;if(!(B&&B.notifStatus)){return '';}
+  var st=notifSt()||{};
+  function ln(ok,t,btn,id,tb){if(!ok&&tb){t=tb;}return '<div style="display:flex;align-items:center;gap:8px;margin:8px 0"><div style="flex:1;min-width:0;font-weight:700;font-size:15px">'+(ok?'✅ ':'⚠️ ')+t+'</div>'+(ok||!btn?'':'<button class="btn alt sm" type="button" id="'+id+'" style="flex:none;width:auto;white-space:nowrap;padding:8px 14px;margin:0">'+btn+'</button>')+'</div>';}
+  var h='<div class="card"><div class="h2">🔧 Fiabilité des notifications</div>'+
+    '<div class="sm" style="margin-bottom:6px">Pour que le rappel de 18 h et les alertes arrivent même quand l\'application est fermée, ces réglages du téléphone doivent être en ordre.</div>'+
+    ln(st.notif!==false,'Notifications autorisées','Autoriser','nf_n','Notifications bloquées')+
+    ln(st.exact!==false,'Alarmes à l\'heure exacte','Autoriser','nf_x','Alarmes exactes non autorisées')+
+    ln(!!st.battery,'Batterie : sans restriction','Régler','nf_b','Batterie : restreinte')+
+    (st.xiaomi?ln(false,'Démarrage automatique à vérifier','Ouvrir','nf_a'):'')+
+    '<div class="sm" style="margin:8px 0">'+(st.xiaomi?'<b>Sur Xiaomi / Redmi :</b> touchez « Démarrage automatique » et activez Mon Poulailler. Puis « Batterie » → <b>Économiseur de batterie</b> → choisissez <b>Sans restriction</b>. Enfin, dans la liste des applications récentes, touchez longuement la carte de Mon Poulailler et choisissez le <b>cadenas</b> : le téléphone ne la fermera plus.':'Dans « Batterie », choisissez <b>Sans restriction</b> pour Mon Poulailler, et verrouillez l\'application dans la liste des applications récentes.')+'</div>'+
+    '<div class="row"><button class="btn alt sm" type="button" id="nf_t">🔔 Tester maintenant</button><button class="btn alt sm" type="button" id="nf_r">↻ Actualiser</button></div></div>';
+  return h;
+}
+function notifInit(){
+  var B=window.AndroidBridge;if(!(B&&B.notifStatus)){return;}
+  function on(id,f){var e=$('#'+id);if(e){e.onclick=function(){try{f();}catch(x){}};}}
+  on('nf_n',function(){B.openNotifSettings();});
+  on('nf_x',function(){B.openExactAlarmSettings();});
+  on('nf_b',function(){B.openAppSettings();});
+  on('nf_a',function(){B.openAutostart();});
+  on('nf_t',function(){B.testNotif();toast('Notification envoyée : regardez en haut de l\'écran');});
+  on('nf_r',function(){route();});
+}
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&/^#\/reglages/.test(location.hash||'')){try{route();}catch(e){}}});
 function vReglages(){
   var html='<div class="screen"><div class="ttl"><a class="back" href="#/accueil" aria-label="Retour">‹</a><h1>Réglages</h1></div>'+
   '<a class="btn alt" href="#/employes">Gérants et envoi automatique</a>'+
@@ -527,8 +553,9 @@ function vReglages(){
   '<div class="row"><button class="btn alt sm" type="button" data-export="1">Exporter</button><button class="btn alt sm" type="button" data-import="1">Importer</button></div>'+
   '<input type="file" id="impfile" accept=".json,application/json" hidden></div>'+
   (window.AndroidBridge&&window.AndroidBridge.setReminder?'<div class="card"><div class="h2">🔔 Rappel du soir</div><div class="sm" style="margin-bottom:10px">Chaque jour à 18 h, une notification vous rappelle de noter vos dépenses et vos ventes. Elle ne s\'affiche pas si vous avez déjà noté quelque chose dans la journée.</div><button class="btn '+(cfg.rem?'':'alt')+'" type="button" id="rem_t">'+(cfg.rem?'✓ Rappel activé (18 h) — toucher pour couper':'Activer le rappel de 18 h')+'</button></div>':'')+
+  notifCard()+
   '<div class="card"><div class="h2">Statistiques anonymes</div><div class="sm" style="margin-bottom:10px">Mon Poulailler compte anonymement les utilisations pour s\'améliorer. Aucun nom, numéro de téléphone, client ni montant n\'est envoyé.</div><button class="btn alt sm" type="button" id="st_t">'+(cfg.noStat?'Désactivées · toucher pour activer':'Activées · toucher pour désactiver')+'</button></div></div>';
-  return {html:html,theme:'t-green',init:function(){var rt=$('#rem_t');if(rt){rt.onclick=function(){cfg.rem=!cfg.rem;saveCfg();try{window.AndroidBridge.setReminder(!!cfg.rem,18);}catch(e){}toast(cfg.rem?'Rappel activé : tous les jours à 18 h':'Rappel coupé');route();};}var t=$('#st_t');if(t){t.onclick=function(){cfg.noStat=!cfg.noStat;saveCfg();toast(cfg.noStat?'Statistiques désactivées':'Statistiques activées');route();};}}};
+  return {html:html,theme:'t-green',init:function(){notifInit();var rt=$('#rem_t');if(rt){rt.onclick=function(){cfg.rem=!cfg.rem;saveCfg();try{window.AndroidBridge.setReminder(!!cfg.rem,18);}catch(e){}toast(cfg.rem?'Rappel activé : tous les jours à 18 h':'Rappel coupé');route();};}var t=$('#st_t');if(t){t.onclick=function(){cfg.noStat=!cfg.noStat;saveCfg();toast(cfg.noStat?'Statistiques désactivées':'Statistiques activées');route();};}}};
 }
 
 /* ---------- Dépenses ---------- */
@@ -2584,7 +2611,7 @@ function bindStat(){
 /* ---------- Centre : mises à jour + comptage des appareils ---------- */
 var CENTER={proj:'poulebox',key:'AIzaSyDaAkRRkGchPMrBw6oVKb4fhSFb2qptuWM'};
 function cenOn(){return !!(CENTER.proj&&CENTER.key);}
-var WEBVER='3.23.1 web';
+var WEBVER='3.23.2 web';
 function isWeb(){return !(window.AndroidBridge&&window.AndroidBridge.appInfo);}
 function appInfo(){if(isWeb()){return {name:WEBVER,code:999999};}try{var s=window.AndroidBridge&&window.AndroidBridge.appInfo&&window.AndroidBridge.appInfo();if(s){var a=String(s).split('|');return {name:a[0],code:parseInt(a[1],10)||0};}}catch(e){}return null;}
 function devId(){if(isWeb()){return normDev(getDev());}try{return String((window.AndroidBridge&&window.AndroidBridge.deviceId&&window.AndroidBridge.deviceId())||'').replace(/[^A-Z0-9]/g,'');}catch(e){return '';}}
