@@ -734,6 +734,7 @@ function vVenteForm(id){
   '<div class="fld"><label class="l" for="f_ctel">Téléphone du client (pour ne pas confondre deux clients du même nom)</label><input class="in" id="f_ctel" type="text" inputmode="tel" autocomplete="off" placeholder="ex. : 76 00 00 00" value="'+esc(d.tel||(cm&&cm.tel)||'')+'"><div id="f_ctl" style="margin-top:6px"></div></div>'+
   '<div class="row"><div><label class="l" for="f_qty">'+W.q+'</label><input class="in" id="f_qty" type="text" inputmode="numeric" value="'+esc(d.qty)+'"></div><div><label class="l" for="f_pu">'+W.p+'</label><input class="in" id="f_pu" type="text" inputmode="decimal" value="'+esc(d.pu)+'"></div></div>'+
   (prod==='poulet'&&prixList(db.prix).length>1?'<div class="fld" style="margin-top:8px"><div class="sm" style="margin-bottom:4px">Prix du jour (touchez pour remplir) :</div>'+prixList(db.prix).map(function(x,i){return '<button class="chip sm" type="button" data-pq="'+x.v+'">Prix '+(i+1)+' · '+esc(prixLbl(x))+'</button>';}).join(' ')+(prixNote(prixList(db.prix))?'<div class="sm" style="margin-top:4px">'+esc(PW_NOTE)+'</div>':'')+'</div>':'')+
+  '<div id="f_pper"></div>'+
   '<div class="sm fld" style="margin-top:6px">'+(prod==='oeuf'?'Stock d\'œufs après cette vente : ':(prod==='reforme'?'Poules restantes après cette vente : ':'Poulets restants après cette vente : '))+'<b id="f_left">'+(prod==='oeuf'?plat(avail):avail)+'</b></div>'+
   '<div class="fld"'+(prod==='oeuf'?' style="display:none"':'')+'><label class="l" for="f_poids">Poids total en kg (facultatif)</label><input class="in" id="f_poids" type="text" inputmode="decimal" value="'+esc(d.poids)+'" placeholder="ex. : 380"></div>'+
   '<div class="box" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><b>Total de la vente</b><span class="big" style="color:var(--pDk)"><span id="f_total">0</span> <small>FCFA</small></span></div>'+
@@ -748,6 +749,7 @@ function vVenteForm(id){
       var q=Math.floor(num($('#f_qty').value)),X=xRead(),t=Math.round(q*num($('#f_pu').value))+(X.pl?PLU*q:0)+(X.lv&&q>0?LIV:0),rv=$('#f_recu').value.trim();
       var recu=rv===''?(chipVal('pay')==='À crédit'?0:t):Math.round(num(rv));
       var av=(prod==='poulet'&&X.fr)?(s.fr.stock+((o&&xTags(o.note).fr)?o.qty:0)):((prod==='poulet'&&o&&xTags(o.note).fr)?s.alive:avail);
+      var pw=$('#f_pper');if(pw){var pm=(prod==='poulet'&&db.prix)?perFind(db.prix.per,$('#f_date').value):null,pv=num($('#f_pu').value);pw.innerHTML=(pm&&pv>0&&pv<pm.v&&pv!==(db.prix.v2||0))?'<div class="box redbox" style="margin:8px 0"><b>⚠️ Prix de la période '+perTxt(pm)+' : '+fmt(pm.v)+' F</b><div class="sm" style="color:var(--redDk)">Vous avez saisi '+fmt(pv)+' F. Vous pouvez enregistrer quand même.</div></div>':'';}
       $('#f_total').textContent=fmt(t);$('#f_left').textContent=prod==='oeuf'?plat(Math.max(0,avail-q*30)):Math.max(0,av-q);$('#f_reste').textContent=fmt(Math.max(0,t-recu))+' FCFA';
       return {q:q,t:t,recu:recu,av:av,X:X};
     };
@@ -923,7 +925,12 @@ function cleanReport(x){
   else{if(x.prod==='oeuf'){o.prod='oeuf';}o.client=String(x.client||'').slice(0,60);o.qty=Math.max(0,Math.floor(num(x.qty)));o.pu=Math.max(0,num(x.pu));o.recu=Math.max(0,num(x.recu));o.pay=PAYS.indexOf(x.pay)>=0?x.pay:'Espèces';
     if(o.type==='vente'&&x.tel){o.tel=String(x.tel).slice(0,30);}
     if(o.type==='commande'){o.tel=String(x.tel||'').slice(0,30);o.livr=/^\d{4}-\d\d-\d\d$/.test(String(x.livr))?String(x.livr):'';
-      if(o.who==='Client en ligne'&&cfg.role==='owner'&&db.prix&&db.prix.v>0&&!prixList(db.prix).some(function(z){return z.v===+o.pu;})){o.pu=db.prix.v;}}}
+      if(cfg.role==='owner'&&db.prix&&db.prix.v>0){var P1=db.prix.v,pr=perClean(db.prix.per);
+        if(o.who==='Client en ligne'&&!prixList(db.prix).some(function(z){return z.v===+o.pu;})&&!pr.some(function(z){return z.v===+o.pu;})){o.pu=P1;}
+        var mm=perFind(pr,o.livr);
+        if(mm&&mm.v>P1&&o.pu===P1){o.adj={de:P1,vers:mm.v,a:mm.a,b:mm.b};o.pu=mm.v;}
+        else if(!mm&&o.pu!==P1&&o.pu!==(db.prix.v2||0)&&pr.some(function(z){return z.v===o.pu;})){o.adj={de:o.pu,vers:P1};o.pu=P1;}
+      }}}
   return o;
 }
 async function refreshOwner(force){
@@ -995,7 +1002,8 @@ function vValider(){
   var list=db.pending.slice().sort(function(a,c){return (a.ts||0)-(c.ts||0);});
   var cards=list.map(function(p){
     var h='<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>'+esc(p.who||'Gérant')+'</b><span class="sm">'+fd(p.date)+'</span></div>'+((function(){var eg=(p.type==='oeuf'||p.prod==='oeuf'),bl=eg?db.bandes.filter(isP):db.bandes,dd=eg?pBandDef():curBande();return bl.length>1?'<div class="fld" style="margin:8px 0 0"><label class="l">Enregistrer dans la vague</label><select class="in sel" data-vg="'+esc(p.id)+'">'+bl.map(function(x){return '<option value="'+esc(x.id)+'"'+(dd&&x.id===dd.id?' selected':'')+'>'+esc(x.nom)+'</option>';}).join('')+'</select></div>':'';})());
-    if(p.type!=='mort'&&p.type!=='oeuf'&&p.prod!=='oeuf'&&db.prix&&db.prix.v&&p.pu&&!prixList(db.prix).some(function(z){return z.v===+p.pu;})){h+='<div class="box redbox" style="margin:8px 0"><b>⚠ Prix différent du prix du jour</b><div class="sm" style="color:var(--redDk)">Le gérant a saisi '+fmt(p.pu)+' FCFA, le prix du jour est '+prixList(db.prix).map(function(z){return fmt(z.v);}).join(' ou ')+' FCFA.</div></div>';}
+    if(p.type!=='mort'&&p.type!=='oeuf'&&p.prod!=='oeuf'&&db.prix&&db.prix.v&&p.pu&&!prixList(db.prix).some(function(z){return z.v===+p.pu;})&&!perClean(db.prix.per).some(function(z){return z.v===+p.pu;})){h+='<div class="box redbox" style="margin:8px 0"><b>⚠ Prix différent du prix du jour</b><div class="sm" style="color:var(--redDk)">Le gérant a saisi '+fmt(p.pu)+' FCFA, le prix du jour est '+prixList(db.prix).map(function(z){return fmt(z.v);}).join(' ou ')+' FCFA.</div></div>';}
+    if(p.adj){h+='<div class="box" style="margin:8px 0;background:#FFF6DC"><b>ℹ️ Prix ajusté automatiquement</b><div class="sm">Livraison '+(p.livr?fd(p.livr):'')+' : '+fmt(p.adj.de)+' → '+fmt(p.adj.vers)+' F par poulet'+(p.adj.a?' (période '+perTxt({a:p.adj.a,b:p.adj.b})+')':'')+'.</div></div>';}
     if(p.type==='commande'){var sus=[];if(+p.qty>100){sus.push('quantité très grande ('+p.qty+')');}if(p.who==='Client en ligne'&&String(p.tel||'').replace(/\D/g,'').length!==8){sus.push('numéro de téléphone invalide');}if(p.who==='Client en ligne'&&String(p.client||'').trim().length<2){sus.push('nom trop court');}
       if(sus.length){h+='<div class="box redbox" style="margin:8px 0"><b>⚠ Commande suspecte</b><div class="sm" style="color:var(--redDk)">'+esc(sus.join(' · '))+'. Vérifiez en appelant le client avant de valider, ou rejetez.</div></div>';}}
     if(p.type==='oeuf'){
@@ -1149,9 +1157,9 @@ function vWCmd(){
   '<button class="btn" type="button" id="save">'+(E?'Envoyer la modification':'Envoyer la commande')+'</button></form></div>';
   return {html:html,theme:'t-green',init:function(){
     var calc=function(){var q=Math.floor(num($('#f_qty').value)),X=xRead(),t=Math.round(q*num($('#f_pu').value))+(X.pl?PLU*q:0)+(X.lv&&q>0?LIV:0);$('#f_total').textContent=fmt(t);return {q:q,t:t,X:X};};
-    $('#f').addEventListener('input',calc);$('#f').addEventListener('change',calc);if(E){calc();}else{wPrixInit(calc);}wClientBind();
+    $('#f').addEventListener('input',calc);$('#f').addEventListener('change',calc);if(E){calc();var lvE=$('#f_livr'),adjE=function(){var f=$('#f_pu'),np=puForDate(E.pu,lvE.value);if(f&&np!==num(f.value)){f.value=np;toast('Prix changé selon la date de livraison : '+fmt(np)+' F');}var nn=$('#f_pxn');if(nn){var m=perFind((cfg.state||{}).per,lvE.value);nn.innerHTML=(m&&np===m.v)?'<div class="box redbox" style="margin:6px 0"><b>⚠️ Livraison '+perTxt(m)+' : prix '+fmt(np)+' F</b></div>':'';}calc();};lvE.addEventListener('change',adjE);lvE.addEventListener('input',adjE);adjE();}else{wPrixInit(calc);}wClientBind();
     $('#save').onclick=function(){
-      var c=calc(),pu=E?E.pu:wPuNow(),cl=$('#f_client').value.trim();
+      var c=calc(),pu=E?(num($('#f_pu').value)||E.pu):wPuNow(),cl=$('#f_client').value.trim();
       if(!cl){toast('Saisissez le nom du client');return;}
       if(!(c.q>0)){toast('Saisissez le nombre de poulets');return;}
       if(!(pu>0)){toast('Prix du jour non reçu : connectez-vous à internet puis réessayez');return;}
@@ -2474,11 +2482,46 @@ function prixList(p){var a=[];if(p&&p.v>0){a.push({v:p.v,w:p.w||''});}if(p&&p.v2
 function prixLbl(x){return fmt(x.v)+' F'+(wDisp(x.w)?' · '+wDisp(x.w):'');}
 var PW_NOTE='Poids approximatif : il peut varier légèrement d\'un poulet à l\'autre.';
 function prixNote(a){return a.some(function(x){return !!wDisp(x.w);})?PW_NOTE:'';}
-function wPrices(){var s=cfg.state;return prixList(s&&s.prix>0?{v:s.prix,w:s.poids,v2:s.prix2,w2:s.poids2}:null);}
+/* ---------- Prix 1 pendant une période (selon la date de livraison) ---------- */
+function fdi(i){return i?i.slice(8,10)+'/'+i.slice(5,7)+'/'+i.slice(0,4):'';}
+function perClean(a){var r=[];(Array.isArray(a)?a:[]).forEach(function(x){if(x&&/^\d{4}-\d\d-\d\d$/.test(String(x.a))&&/^\d{4}-\d\d-\d\d$/.test(String(x.b))&&x.a<=x.b&&+x.v>0&&+x.v<1e7){r.push({a:String(x.a),b:String(x.b),v:Math.round(+x.v)});}});return r.slice(0,12);}
+function perFind(per,d){var m=null;if(!d){return null;}perClean(per).forEach(function(x){if(d>=x.a&&d<=x.b&&(!m||x.v>m.v)){m=x;}});return m;}
+function perTxt(x){return 'du '+fdi(x.a)+' au '+fdi(x.b);}
+function wPrices(livr){var s=cfg.state,L=prixList(s&&s.prix>0?{v:s.prix,w:s.poids,v2:s.prix2,w2:s.poids2}:null);
+  if(L.length&&livr){var m=perFind(s&&s.per,livr);if(m&&m.v>L[0].v){L[0]={v:m.v,w:L[0].w,base:L[0].v,per:m};}}
+  return L;}
+function puForDate(pu,dl){var s=cfg.state||{},p1=s.prix||0,per=perClean(s.per);pu=+pu;if(!p1){return pu;}
+  var isP=pu===p1||per.some(function(x){return x.v===pu;});if(!isP){return pu;}
+  var m=perFind(per,dl);return (m&&m.v>p1)?m.v:p1;}
 function kgIn(w){return typeof w==='number'?(w>0?String(w/1000).replace('.',','):''):esc(w||'');}
 function prixStatus(){
   var p=db.prix;if(!p||!p.v){return 'Aucun prix défini.';}
   return '<b>'+prixList(p).map(prixLbl).join('</b> et <b>')+'</b> depuis le '+fdl(p.ts)+(fbOn()?(p.err?' · <span class="mort">'+esc(p.err)+'</span>':(p.pub>=p.ts?' · ✓ envoyé aux gérants à '+hm(p.pub):' · ⏳ en attente d\'envoi')):'');
+}
+function perCard(){
+  var per=perClean(db.prix&&db.prix.per),td=todayISO();
+  return '<div style="border-top:1px solid var(--pB,#e5e5e5);margin-top:16px;padding-top:12px"><div class="h2" style="font-size:16px;margin-bottom:4px">📅 Prix 1 pendant une période</div>'+
+  '<div class="sm" style="margin-bottom:8px">Pour toute commande dont la <b>date de livraison</b> tombe dans la période, le prix 1 est remplacé automatiquement, pour les gérants et les clients. Le prix 2 ne change pas.</div>'+
+  per.map(function(x,i){return '<div class="box" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0"><span><b>'+fmt(x.v)+' F</b> · '+perTxt(x)+(x.b<td?' · <span class="sm">terminée</span>':'')+'</span><button class="btn danger sm" type="button" data-perx="'+i+'" style="margin:0;width:auto;flex:none">✕</button></div>';}).join('')+
+  '<div class="row fld"><div><label class="l" for="perA">Du</label><input class="in" id="perA" type="date"></div><div><label class="l" for="perB">Au (inclus)</label><input class="in" id="perB" type="date"></div></div>'+
+  '<div class="fld"><label class="l" for="perV">Prix 1 pendant la période (FCFA)</label><input class="in" id="perV" type="text" inputmode="decimal" placeholder="ex. : 3250"></div>'+
+  '<button class="btn alt sm" type="button" id="perAdd">+ Ajouter cette période</button></div>';
+}
+async function perPush(msg){if(fbOn()){toast('Envoi…');var ok=await publishState(false);toast(ok?msg+' · envoyé aux gérants':((db.prix&&db.prix.err)||'Sera envoyé dès que le réseau revient'));}else{toast(msg);}}
+function bindPer(){
+  var pa=$('#perAdd');
+  if(pa){pa.onclick=function(){
+    if(!db.prix||!db.prix.v){toast('Publiez d\'abord le prix 1');return;}
+    var a=$('#perA').value,b=$('#perB').value,v=Math.round(num($('#perV').value));
+    if(!a||!b||a>b){toast('Vérifiez les dates : le début doit être avant la fin');return;}
+    if(!(v>0)||v>=1e7){toast('Saisissez le prix pendant la période');return;}
+    if(v<=db.prix.v&&!confirm('Ce prix ('+fmt(v)+' F) n\'est pas plus haut que le prix 1 actuel ('+fmt(db.prix.v)+' F) : il ne changera rien. Ajouter quand même ?')){return;}
+    var per=perClean(db.prix.per);per.push({a:a,b:b,v:v});db.prix.per=per;db.prix.ts=Date.now();db.prix.pub=0;save();route();perPush('Période ajoutée');
+  };}
+  app.querySelectorAll('[data-perx]').forEach(function(bt){bt.onclick=function(){
+    var per=perClean(db.prix&&db.prix.per),i=+bt.dataset.perx;if(!per[i]||!confirm('Supprimer la période '+perTxt(per[i])+' ?')){return;}
+    per.splice(i,1);db.prix.per=per;db.prix.ts=Date.now();db.prix.pub=0;save();route();perPush('Période supprimée');
+  };});
 }
 function prixCard(){
   var p=db.prix||{},on=fbOn();
@@ -2487,7 +2530,7 @@ function prixCard(){
   '<div class="row fld"><div><label class="l" for="prixIn2">Prix 2 (facultatif)</label><input class="in" id="prixIn2" type="text" inputmode="decimal" value="'+(p.v2?esc(p.v2):'')+'"></div><div><label class="l" for="prixW2">Poids indicatif (kg)</label><input class="in" id="prixW2" type="text" inputmode="decimal" placeholder="ex. : 1,8 ou ≥ 2" value="'+kgIn(p.w2)+'"></div></div>'+
   '<div class="sm" style="margin-bottom:8px">Le poids est une indication : le client et les gérants voient « poids approximatif ». Laissez le prix 2 vide si vous n\'avez qu\'un prix.</div>'+
   '<button class="btn sm" type="button" id="prixBtn">'+(on?'Publier':'Enregistrer')+'</button>'+
-  '<div class="sm" id="prixSt" style="margin-top:8px">'+prixStatus()+'</div></div>';
+  '<div class="sm" id="prixSt" style="margin-top:8px">'+prixStatus()+'</div>'+perCard()+'</div>';
 }
 var pubing=false;
 function decStr(){return JSON.stringify((db.dec||[]).slice(-150).map(function(x){return [x.id,x.ok];}));}
@@ -2499,7 +2542,7 @@ async function publishState(silent){
   pubing=true;var ok=false;
   try{
     var tk=await ownerToken(),o={ts:Date.now()};
-    if(p&&p.v){o.prix=p.v;o.prixTs=p.ts;o.poids=p.w||'';o.prix2=p.v2||0;o.poids2=p.w2||'';}
+    if(p&&p.v){o.prix=p.v;o.prixTs=p.ts;o.poids=p.w||'';o.prix2=p.v2||0;o.poids2=p.w2||'';var pa=perClean(p.per).filter(function(x){return x.b>=todayISO();});o.per=pa.length?JSON.stringify(pa):'';}
     var tn=db.bandes.length?typesNow():'';if(tn){o.types=tn;}
     if(db.dec&&db.dec.length){o.decs=decStr();}
     if(st){o.statut=STKEY[st.s]||'croissance';o.cmd=st.cmd?1:0;o.msg=st.msg||'';o.dispo=st.showDispo?(st.dispo||0):0;o.statTs=st.ts;}
@@ -2516,13 +2559,13 @@ async function publishState(silent){
   return ok;
 }
 function bindPrix(){
-  var b=$('#prixBtn');if(!b){return;}
+  bindPer();var b=$('#prixBtn');if(!b){return;}
   b.onclick=async function(){
     var v=Math.round(num($('#prixIn').value));
     if(!(v>0)){toast('Saisissez le prix par poulet');return;}
     var v2=Math.round(num(($('#prixIn2')||{}).value)),w=String(($('#prixW')||{}).value||'').trim().slice(0,20),w2=String(($('#prixW2')||{}).value||'').trim().slice(0,20);
     if(v2<0||v>=1e7||v2>=1e7){toast('Vérifiez les prix et les poids');return;}
-    db.prix={v:v,w:w,v2:v2>0?v2:0,w2:v2>0?w2:'',ts:Date.now(),pub:0};save();
+    db.prix={v:v,w:w,v2:v2>0?v2:0,w2:v2>0?w2:'',per:perClean(db.prix&&db.prix.per),ts:Date.now(),pub:0};save();
     var el=$('#prixSt');if(el){el.innerHTML=prixStatus();}
     if(fbOn()){toast('Envoi du prix…');var ok=await publishState(false);toast(ok?'Prix envoyé aux gérants':(db.prix.err||'Sera envoyé dès que le réseau revient'));}
     else{toast('Prix enregistré');}
@@ -2539,9 +2582,9 @@ async function workerPull(){
     if(r.status===404){return false;}
     if(!r.ok){cfg.pullErr=r.status===403?'Le prix n\'est pas encore disponible : le promoteur doit mettre à jour la configuration':'Erreur du serveur ('+r.status+')';saveCfg();return false;}
     var j=await r.json(),s=fromFs(j.fields),old=cfg.state||{},ch=false;
-    var n={types:old.types,prix:old.prix||0,prixTs:old.prixTs||0,prix2:old.prix2||0,poids:old.poids||'',poids2:old.poids2||'',got:Date.now(),statut:old.statut,cmd:old.cmd,msg:old.msg,dispo:old.dispo,statTs:old.statTs};
+    var n={per:old.per||[],types:old.types,prix:old.prix||0,prixTs:old.prixTs||0,prix2:old.prix2||0,poids:old.poids||'',poids2:old.poids2||'',got:Date.now(),statut:old.statut,cmd:old.cmd,msg:old.msg,dispo:old.dispo,statTs:old.statTs};
     if(s.types){n.types=String(s.types);if(old.types!==n.types){ch=true;}}
-    if(s.prix>0&&s.prix<1e7){n.prix=s.prix;n.prixTs=s.prixTs||0;n.prix2=(s.prix2>0&&s.prix2<1e7)?s.prix2:0;n.poids=s.poids?(typeof s.poids==='number'?s.poids:String(s.poids).slice(0,20)):'';n.poids2=s.poids2?(typeof s.poids2==='number'?s.poids2:String(s.poids2).slice(0,20)):'';if(old.prix!==n.prix||old.prixTs!==n.prixTs||(old.prix2||0)!==n.prix2||(old.poids||'')!==n.poids||(old.poids2||'')!==n.poids2){ch=true;}}
+    if(s.prix>0&&s.prix<1e7){var pj=[];try{pj=perClean(JSON.parse(s.per||'[]'));}catch(e){pj=[];}if(JSON.stringify(old.per||[])!==JSON.stringify(pj)){ch=true;}n.per=pj;n.prix=s.prix;n.prixTs=s.prixTs||0;n.prix2=(s.prix2>0&&s.prix2<1e7)?s.prix2:0;n.poids=s.poids?(typeof s.poids==='number'?s.poids:String(s.poids).slice(0,20)):'';n.poids2=s.poids2?(typeof s.poids2==='number'?s.poids2:String(s.poids2).slice(0,20)):'';if(old.prix!==n.prix||old.prixTs!==n.prixTs||(old.prix2||0)!==n.prix2||(old.poids||'')!==n.poids||(old.poids2||'')!==n.poids2){ch=true;}}
     if(s.statTs){
       n.statut=s.statut;n.cmd=s.cmd?1:0;n.msg=s.msg||'';n.dispo=s.dispo||0;n.statTs=s.statTs;
       if(old.statTs!==n.statTs||old.dispo!==n.dispo){ch=true;}
@@ -2566,15 +2609,22 @@ function wPrixField(){
   if(L.length>1){return '<div><label class="l" for="f_pu">Prix</label>'+wSelHtml(L,'')+'</div>';}
   return '<div><label class="l" for="f_pu">Prix du jour</label><input class="in" id="f_pu" type="text" readonly value="'+(p||'')+'" style="background:var(--pBg);font-weight:700" placeholder="—"></div>';
 }
-function wSelHtml(L,cur){return '<select class="in" id="f_pu" style="font-weight:700">'+L.map(function(x){return '<option value="'+x.v+'"'+(String(x.v)===String(cur)?' selected':'')+'>'+esc(prixLbl(x))+'</option>';}).join('')+'</select>';}
+function wSelHtml(L,cur,idx){return '<select class="in" id="f_pu" style="font-weight:700">'+L.map(function(x,i){return '<option value="'+x.v+'"'+((typeof idx==='number'?i===idx:String(x.v)===String(cur))?' selected':'')+'>'+esc(prixLbl(x))+'</option>';}).join('')+'</select>';}
 function wPuNow(){var f=$('#f_pu');return (f&&num(f.value))||wPrix();}
 function wPrixInit(calc){
-  var note=$('#f_pxn');
-  var show=function(){var p=wPrix(),f=$('#f_pu'),L=wPrices();
-    if(f&&L.length>1){var cur=f.value;if(f.tagName==='SELECT'){f.outerHTML=wSelHtml(L,cur);}else{f.outerHTML=wSelHtml(L,cur||L[0].v);var l=f.parentNode&&f.parentNode.querySelector('label');if(l){l.textContent='Prix';}}}
+  var note=$('#f_pxn'),lastPer=false;
+  var show=function(){var lv=$('#f_livr'),dl=lv?lv.value:'',L=wPrices(dl),p=L.length?L[0].v:0,f=$('#f_pu');
+    if(f&&L.length>1){var par=f.parentNode,idx=f.tagName==='SELECT'?Math.max(0,f.selectedIndex):0;
+      if(f.tagName==='SELECT'){f.outerHTML=wSelHtml(L,'',idx);}else{f.outerHTML=wSelHtml(L,'',0);var l=par&&par.querySelector('label');if(l){l.textContent='Prix';}}}
     else if(f){if(f.tagName==='SELECT'){f.outerHTML='<input class="in" id="f_pu" type="text" readonly style="background:var(--pBg);font-weight:700">';f=$('#f_pu');}f.value=p||'';}
-    if(note){note.innerHTML=p?esc(wPrixNote())+(prixNote(L)?'<br>'+esc(PW_NOTE):''):'<b class="mort">Prix du jour non reçu.</b> Ouvrez l\'application avec internet puis réessayez.';}
+    var pr=L.filter(function(x){return !!x.per;})[0];
+    var nt=p?esc(wPrixNote())+(prixNote(L)?'<br>'+esc(PW_NOTE):''):'<b class="mort">Prix du jour non reçu.</b> Ouvrez l\'application avec internet puis réessayez.';
+    if(pr){nt='<div class="box redbox" style="margin:6px 0"><b>⚠️ Livraison '+perTxt(pr.per)+' : le prix 1 passe de '+fmt(pr.base)+' F à '+fmt(pr.v)+' F</b><div class="sm" style="color:var(--redDk)">Le prix est changé automatiquement pour ces dates.</div></div>'+nt;}
+    if(note){note.innerHTML=nt;}
+    if(pr&&!lastPer){toast('Prix changé : livraison '+perTxt(pr.per));}
+    lastPer=!!pr;
     calc();};
+  var lv0=$('#f_livr');if(lv0){lv0.addEventListener('change',show);lv0.addEventListener('input',show);}
   show();
   workerPull().then(function(ch){if(ch||!wPrix()){show();}});
 }
@@ -2611,7 +2661,7 @@ function bindStat(){
 /* ---------- Centre : mises à jour + comptage des appareils ---------- */
 var CENTER={proj:'poulebox',key:'AIzaSyDaAkRRkGchPMrBw6oVKb4fhSFb2qptuWM'};
 function cenOn(){return !!(CENTER.proj&&CENTER.key);}
-var WEBVER='3.23.2 web';
+var WEBVER='3.24.0 web';
 function isWeb(){return !(window.AndroidBridge&&window.AndroidBridge.appInfo);}
 function appInfo(){if(isWeb()){return {name:WEBVER,code:999999};}try{var s=window.AndroidBridge&&window.AndroidBridge.appInfo&&window.AndroidBridge.appInfo();if(s){var a=String(s).split('|');return {name:a[0],code:parseInt(a[1],10)||0};}}catch(e){}return null;}
 function devId(){if(isWeb()){return normDev(getDev());}try{return String((window.AndroidBridge&&window.AndroidBridge.deviceId&&window.AndroidBridge.deviceId())||'').replace(/[^A-Z0-9]/g,'');}catch(e){return '';}}
