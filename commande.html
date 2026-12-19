@@ -36,7 +36,7 @@ fetch(base()+'/pub/state?key='+encodeURIComponent(K)).then(function(r){return r.
   try{per=JSON.parse(fv(f,'per')||'[]');if(!Array.isArray(per)){per=[];}}catch(e){per=[];}
   if(!f||!(prix>0)){app.innerHTML='<div class="box">Le vendeur n\'a pas encore publié son prix. Revenez plus tard ou appelez-le.</div>';return;}
   function fdi(i){return String(i).slice(8,10)+'/'+String(i).slice(5,7)+'/'+String(i).slice(0,4);}
-  function P1(){var d=(document.getElementById('l')||{}).value||'',m=null;per.forEach(function(x){if(x&&/^\d{4}-\d\d-\d\d$/.test(String(x.a))&&/^\d{4}-\d\d-\d\d$/.test(String(x.b))&&x.a<=d&&d<=x.b&&+x.v>prix&&+x.v<1e7&&(!m||+x.v>+m.v)){m=x;}});return m;}
+  function P1(){var d=(document.getElementById('l')||{}).value||'',m=null;per.forEach(function(x){if(x&&/^\d{4}-\d\d-\d\d$/.test(String(x.a))&&/^\d{4}-\d\d-\d\d$/.test(String(x.b))&&x.a<=d&&d<=x.b&&(!Array.isArray(x.g)||x.g.indexOf('@site')>=0)&&+x.v>prix&&+x.v<1e7&&(!m||+x.v>+m.v)){m=x;}});return m;}
   function pr1(){var m=P1();return m?Math.round(+m.v):prix;}
   var which=0;function curNow(){return which===1?prix2:pr1();}
   var two=prix2>0&&prix2<1e7,curW=w1,wn=(kg(w1)||(two&&kg(w2)))?'<div class="sm" style="margin-top:8px">Poids approximatif : il peut varier légèrement d\'un poulet à l\'autre.</div>':'';

@@ -927,7 +927,7 @@ function cleanReport(x){
     if(o.type==='commande'){o.tel=String(x.tel||'').slice(0,30);o.livr=/^\d{4}-\d\d-\d\d$/.test(String(x.livr))?String(x.livr):'';
       if(cfg.role==='owner'&&db.prix&&db.prix.v>0){var P1=db.prix.v,pr=perClean(db.prix.per);
         if(o.who==='Client en ligne'&&!prixList(db.prix).some(function(z){return z.v===+o.pu;})&&!pr.some(function(z){return z.v===+o.pu;})){o.pu=P1;}
-        var mm=perFind(pr,o.livr);
+        var mm=perFind(pr,o.livr,o.who==='Client en ligne'?'@site':(o.who||'@own'));
         if(mm&&mm.v>P1&&o.pu===P1){o.adj={de:P1,vers:mm.v,a:mm.a,b:mm.b};o.pu=mm.v;}
         else if(!mm&&o.pu!==P1&&o.pu!==(db.prix.v2||0)&&pr.some(function(z){return z.v===o.pu;})){o.adj={de:o.pu,vers:P1};o.pu=P1;}
       }}}
@@ -1157,7 +1157,7 @@ function vWCmd(){
   '<button class="btn" type="button" id="save">'+(E?'Envoyer la modification':'Envoyer la commande')+'</button></form></div>';
   return {html:html,theme:'t-green',init:function(){
     var calc=function(){var q=Math.floor(num($('#f_qty').value)),X=xRead(),t=Math.round(q*num($('#f_pu').value))+(X.pl?PLU*q:0)+(X.lv&&q>0?LIV:0);$('#f_total').textContent=fmt(t);return {q:q,t:t,X:X};};
-    $('#f').addEventListener('input',calc);$('#f').addEventListener('change',calc);if(E){calc();var lvE=$('#f_livr'),adjE=function(){var f=$('#f_pu'),np=puForDate(E.pu,lvE.value);if(f&&np!==num(f.value)){f.value=np;toast('Prix changé selon la date de livraison : '+fmt(np)+' F');}var nn=$('#f_pxn');if(nn){var m=perFind((cfg.state||{}).per,lvE.value);nn.innerHTML=(m&&np===m.v)?'<div class="box redbox" style="margin:6px 0"><b>⚠️ Livraison '+perTxt(m)+' : prix '+fmt(np)+' F</b></div>':'';}calc();};lvE.addEventListener('change',adjE);lvE.addEventListener('input',adjE);adjE();}else{wPrixInit(calc);}wClientBind();
+    $('#f').addEventListener('input',calc);$('#f').addEventListener('change',calc);if(E){calc();var lvE=$('#f_livr'),adjE=function(){var f=$('#f_pu'),np=puForDate(E.pu,lvE.value);if(f&&np!==num(f.value)){f.value=np;toast('Prix changé selon la date de livraison : '+fmt(np)+' F');}var nn=$('#f_pxn');if(nn){var m=perFind((cfg.state||{}).per,lvE.value,perWho());nn.innerHTML=(m&&np===m.v)?'<div class="box redbox" style="margin:6px 0"><b>⚠️ Livraison '+perTxt(m)+' : prix '+fmt(np)+' F</b></div>':'';}calc();};lvE.addEventListener('change',adjE);lvE.addEventListener('input',adjE);adjE();}else{wPrixInit(calc);}wClientBind();
     $('#save').onclick=function(){
       var c=calc(),pu=E?(num($('#f_pu').value)||E.pu):wPuNow(),cl=$('#f_client').value.trim();
       if(!cl){toast('Saisissez le nom du client');return;}
@@ -2484,31 +2484,68 @@ var PW_NOTE='Poids approximatif : il peut varier légèrement d\'un poulet à l\
 function prixNote(a){return a.some(function(x){return !!wDisp(x.w);})?PW_NOTE:'';}
 /* ---------- Prix 1 pendant une période (selon la date de livraison) ---------- */
 function fdi(i){return i?i.slice(8,10)+'/'+i.slice(5,7)+'/'+i.slice(0,4):'';}
-function perClean(a){var r=[];(Array.isArray(a)?a:[]).forEach(function(x){if(x&&/^\d{4}-\d\d-\d\d$/.test(String(x.a))&&/^\d{4}-\d\d-\d\d$/.test(String(x.b))&&x.a<=x.b&&+x.v>0&&+x.v<1e7){r.push({a:String(x.a),b:String(x.b),v:Math.round(+x.v)});}});return r.slice(0,12);}
-function perFind(per,d){var m=null;if(!d){return null;}perClean(per).forEach(function(x){if(d>=x.a&&d<=x.b&&(!m||x.v>m.v)){m=x;}});return m;}
+function perClean(a){var r=[];(Array.isArray(a)?a:[]).forEach(function(x){if(x&&/^\d{4}-\d\d-\d\d$/.test(String(x.a))&&/^\d{4}-\d\d-\d\d$/.test(String(x.b))&&x.a<=x.b&&+x.v>0&&+x.v<1e7){var q={a:String(x.a),b:String(x.b),v:Math.round(+x.v)};if(Array.isArray(x.g)){q.g=x.g.slice(0,60).map(function(n){return String(n).slice(0,40);});}else if(typeof x.g==='string'&&x.g){q.g=x.g.slice(0,30);}r.push(q);}});return r.slice(0,12);}
+function perExp(x){var g=x.g;if(g==null||g===''){return null;}if(Array.isArray(g)){return g;}if(g==='@site'){return ['@site'];}if(g==='@gers'){return (cfg.gerants||[]).slice();}var gr=(cfg.groups||[]).filter(function(z){return z.id===g;})[0];return gr?(gr.m||[]).slice():[];}
+function perApp(x,who){var e=perExp(x);return !e||e.indexOf(who)>=0;}
+function perWho(){return (cfg.worker&&cfg.worker.who)||'@own';}
+function perGName(x){var g=x.g;if(g==null||g===''){return 'Tout le monde';}if(Array.isArray(g)){return 'Ciblée';}if(g==='@site'){return 'Site seulement';}if(g==='@gers'){return 'Tous les gérants';}var gr=(cfg.groups||[]).filter(function(z){return z.id===g;})[0];return gr?gr.nom:'Groupe supprimé';}
+function perFind(per,d,who){var m=null;if(!d){return null;}perClean(per).forEach(function(x){if(d>=x.a&&d<=x.b&&(!m||x.v>m.v)&&perApp(x,who||'@own')){m=x;}});return m;}
 function perTxt(x){return 'du '+fdi(x.a)+' au '+fdi(x.b);}
 function wPrices(livr){var s=cfg.state,L=prixList(s&&s.prix>0?{v:s.prix,w:s.poids,v2:s.prix2,w2:s.poids2}:null);
-  if(L.length&&livr){var m=perFind(s&&s.per,livr);if(m&&m.v>L[0].v){L[0]={v:m.v,w:L[0].w,base:L[0].v,per:m};}}
+  if(L.length&&livr){var m=perFind(s&&s.per,livr,perWho());if(m&&m.v>L[0].v){L[0]={v:m.v,w:L[0].w,base:L[0].v,per:m};}}
   return L;}
 function puForDate(pu,dl){var s=cfg.state||{},p1=s.prix||0,per=perClean(s.per);pu=+pu;if(!p1){return pu;}
   var isP=pu===p1||per.some(function(x){return x.v===pu;});if(!isP){return pu;}
-  var m=perFind(per,dl);return (m&&m.v>p1)?m.v:p1;}
+  var m=perFind(per,dl,perWho());return (m&&m.v>p1)?m.v:p1;}
 function kgIn(w){return typeof w==='number'?(w>0?String(w/1000).replace('.',','):''):esc(w||'');}
 function prixStatus(){
   var p=db.prix;if(!p||!p.v){return 'Aucun prix défini.';}
   return '<b>'+prixList(p).map(prixLbl).join('</b> et <b>')+'</b> depuis le '+fdl(p.ts)+(fbOn()?(p.err?' · <span class="mort">'+esc(p.err)+'</span>':(p.pub>=p.ts?' · ✓ envoyé aux gérants à '+hm(p.pub):' · ⏳ en attente d\'envoi')):'');
 }
+function grpCard(){
+  var ger=cfg.gerants||[],G=cfg.groups||[];
+  return '<div style="border-top:1px solid var(--pB,#e5e5e5);margin-top:16px;padding-top:12px"><div class="h2" style="font-size:16px;margin-bottom:4px">👥 Groupes de gérants</div>'+
+  '<div class="sm" style="margin-bottom:8px">Un groupe sert à appliquer une période de prix seulement à certains gérants.</div>'+
+  (ger.length?'':'<div class="sm">Ajoutez d\'abord vos gérants dans les réglages.</div>')+
+  G.map(function(gr){return '<div class="box" style="margin:6px 0"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>'+esc(gr.nom)+'</b><button class="btn danger sm" type="button" data-grdel="'+esc(gr.id)+'" style="margin:0;width:auto;flex:none">✕</button></div>'+
+    '<div class="fld xopt" style="margin-top:6px">'+ger.map(function(n){return '<label class="xchk"><input type="checkbox" data-grm="'+esc(gr.id)+'" data-grn="'+esc(n)+'"'+((gr.m||[]).indexOf(n)>=0?' checked':'')+'><span>'+esc(n)+'</span></label>';}).join('')+'</div></div>';}).join('')+
+  (ger.length?'<div class="fld"><label class="l" for="grNom">Nouveau groupe</label><input class="in" id="grNom" type="text" maxlength="24" placeholder="ex. : Groupe A"></div>'+
+  '<div class="fld xopt">'+ger.map(function(n){return '<label class="xchk"><input type="checkbox" data-grnew="'+esc(n)+'"><span>'+esc(n)+'</span></label>';}).join('')+'</div>'+
+  '<button class="btn alt sm" type="button" id="grAdd">+ Créer le groupe</button>':'')+'</div>';
+}
 function perCard(){
   var per=perClean(db.prix&&db.prix.per),td=todayISO();
-  return '<div style="border-top:1px solid var(--pB,#e5e5e5);margin-top:16px;padding-top:12px"><div class="h2" style="font-size:16px;margin-bottom:4px">📅 Prix 1 pendant une période</div>'+
+  return grpCard()+'<div style="border-top:1px solid var(--pB,#e5e5e5);margin-top:16px;padding-top:12px"><div class="h2" style="font-size:16px;margin-bottom:4px">📅 Prix 1 pendant une période</div>'+
   '<div class="sm" style="margin-bottom:8px">Pour toute commande dont la <b>date de livraison</b> tombe dans la période, le prix 1 est remplacé automatiquement, pour les gérants et les clients. Le prix 2 ne change pas.</div>'+
-  per.map(function(x,i){return '<div class="box" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0"><span><b>'+fmt(x.v)+' F</b> · '+perTxt(x)+(x.b<td?' · <span class="sm">terminée</span>':'')+'</span><button class="btn danger sm" type="button" data-perx="'+i+'" style="margin:0;width:auto;flex:none">✕</button></div>';}).join('')+
+  per.map(function(x,i){return '<div class="box" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0"><span><b>'+fmt(x.v)+' F</b> · '+perTxt(x)+'<br><span class="sm">👥 '+esc(perGName(x))+'</span>'+(x.b<td?' · <span class="sm">terminée</span>':'')+'</span><button class="btn danger sm" type="button" data-perx="'+i+'" style="margin:0;width:auto;flex:none">✕</button></div>';}).join('')+
   '<div class="row fld"><div><label class="l" for="perA">Du</label><input class="in" id="perA" type="date"></div><div><label class="l" for="perB">Au (inclus)</label><input class="in" id="perB" type="date"></div></div>'+
+  '<div class="fld"><label class="l" for="perG">S\'applique à</label><select class="in sel" id="perG"><option value="">Tout le monde (gérants et site)</option><option value="@gers">Tous les gérants (sans le site)</option><option value="@site">Le site seulement (clients en ligne)</option>'+(cfg.groups||[]).map(function(gr){return '<option value="'+esc(gr.id)+'">Groupe '+esc(gr.nom)+'</option>';}).join('')+'</select></div>'+
   '<div class="fld"><label class="l" for="perV">Prix 1 pendant la période (FCFA)</label><input class="in" id="perV" type="text" inputmode="decimal" placeholder="ex. : 3250"></div>'+
   '<button class="btn alt sm" type="button" id="perAdd">+ Ajouter cette période</button></div>';
 }
 async function perPush(msg){if(fbOn()){toast('Envoi…');var ok=await publishState(false);toast(ok?msg+' · envoyé aux gérants':((db.prix&&db.prix.err)||'Sera envoyé dès que le réseau revient'));}else{toast(msg);}}
 function bindPer(){
+  var ga=$('#grAdd');
+  if(ga){ga.onclick=function(){
+    var nom=(($('#grNom')||{}).value||'').trim().slice(0,24),m=[];
+    app.querySelectorAll('[data-grnew]').forEach(function(e){if(e.checked){m.push(e.dataset.grnew);}});
+    if(!nom){toast('Donnez un nom au groupe');return;}
+    if(!m.length){toast('Cochez au moins un gérant');return;}
+    cfg.groups=cfg.groups||[];
+    if(cfg.groups.some(function(z){return z.nom.toLowerCase()===nom.toLowerCase();})){toast('Ce groupe existe déjà');return;}
+    cfg.groups.push({id:'g'+Date.now().toString(36),nom:nom,m:m});saveCfg();route();toast('Groupe créé');
+  };}
+  app.querySelectorAll('[data-grm]').forEach(function(e){e.onchange=function(){
+    var gr=(cfg.groups||[]).filter(function(z){return z.id===e.dataset.grm;})[0];if(!gr){return;}
+    var n=e.dataset.grn;gr.m=(gr.m||[]).filter(function(x){return x!==n;});if(e.checked){gr.m.push(n);}
+    saveCfg();if(perClean(db.prix&&db.prix.per).some(function(x){return x.g===gr.id;})){db.prix.ts=Date.now();db.prix.pub=0;save();perPush('Groupe modifié');}else{toast('Groupe modifié');}
+  };});
+  app.querySelectorAll('[data-grdel]').forEach(function(bt){bt.onclick=function(){
+    var id=bt.dataset.grdel,gr=(cfg.groups||[]).filter(function(z){return z.id===id;})[0];if(!gr){return;}
+    if(perClean(db.prix&&db.prix.per).some(function(x){return x.g===id;})){toast('Supprimez d\'abord les périodes de ce groupe');return;}
+    if(!confirm('Supprimer le groupe '+gr.nom+' ?')){return;}
+    cfg.groups=cfg.groups.filter(function(z){return z.id!==id;});saveCfg();route();
+  };});
   var pa=$('#perAdd');
   if(pa){pa.onclick=function(){
     if(!db.prix||!db.prix.v){toast('Publiez d\'abord le prix 1');return;}
@@ -2516,7 +2553,7 @@ function bindPer(){
     if(!a||!b||a>b){toast('Vérifiez les dates : le début doit être avant la fin');return;}
     if(!(v>0)||v>=1e7){toast('Saisissez le prix pendant la période');return;}
     if(v<=db.prix.v&&!confirm('Ce prix ('+fmt(v)+' F) n\'est pas plus haut que le prix 1 actuel ('+fmt(db.prix.v)+' F) : il ne changera rien. Ajouter quand même ?')){return;}
-    var per=perClean(db.prix.per);per.push({a:a,b:b,v:v});db.prix.per=per;db.prix.ts=Date.now();db.prix.pub=0;save();route();perPush('Période ajoutée');
+    var per=perClean(db.prix.per);var gv=($('#perG')||{}).value||'',nq={a:a,b:b,v:v};if(gv){nq.g=gv;}per.push(nq);db.prix.per=per;db.prix.ts=Date.now();db.prix.pub=0;save();route();perPush('Période ajoutée');
   };}
   app.querySelectorAll('[data-perx]').forEach(function(bt){bt.onclick=function(){
     var per=perClean(db.prix&&db.prix.per),i=+bt.dataset.perx;if(!per[i]||!confirm('Supprimer la période '+perTxt(per[i])+' ?')){return;}
@@ -2542,7 +2579,7 @@ async function publishState(silent){
   pubing=true;var ok=false;
   try{
     var tk=await ownerToken(),o={ts:Date.now()};
-    if(p&&p.v){o.prix=p.v;o.prixTs=p.ts;o.poids=p.w||'';o.prix2=p.v2||0;o.poids2=p.w2||'';var pa=perClean(p.per).filter(function(x){return x.b>=todayISO();});o.per=pa.length?JSON.stringify(pa):'';}
+    if(p&&p.v){o.prix=p.v;o.prixTs=p.ts;o.poids=p.w||'';o.prix2=p.v2||0;o.poids2=p.w2||'';var pa=perClean(p.per).filter(function(x){return x.b>=todayISO();}).map(function(x){var e=perExp(x),r={a:x.a,b:x.b,v:x.v};if(e){r.g=e;}return r;});o.per=pa.length?JSON.stringify(pa):'';}
     var tn=db.bandes.length?typesNow():'';if(tn){o.types=tn;}
     if(db.dec&&db.dec.length){o.decs=decStr();}
     if(st){o.statut=STKEY[st.s]||'croissance';o.cmd=st.cmd?1:0;o.msg=st.msg||'';o.dispo=st.showDispo?(st.dispo||0):0;o.statTs=st.ts;}
@@ -2661,7 +2698,7 @@ function bindStat(){
 /* ---------- Centre : mises à jour + comptage des appareils ---------- */
 var CENTER={proj:'poulebox',key:'AIzaSyDaAkRRkGchPMrBw6oVKb4fhSFb2qptuWM'};
 function cenOn(){return !!(CENTER.proj&&CENTER.key);}
-var WEBVER='3.24.0 web';
+var WEBVER='3.26.0 web';
 function isWeb(){return !(window.AndroidBridge&&window.AndroidBridge.appInfo);}
 function appInfo(){if(isWeb()){return {name:WEBVER,code:999999};}try{var s=window.AndroidBridge&&window.AndroidBridge.appInfo&&window.AndroidBridge.appInfo();if(s){var a=String(s).split('|');return {name:a[0],code:parseInt(a[1],10)||0};}}catch(e){}return null;}
 function devId(){if(isWeb()){return normDev(getDev());}try{return String((window.AndroidBridge&&window.AndroidBridge.deviceId&&window.AndroidBridge.deviceId())||'').replace(/[^A-Z0-9]/g,'');}catch(e){return '';}}
@@ -2991,6 +3028,102 @@ function debtTxt(who){
   G.forEach(function(x){L.push('');L.push(x.w+' : '+fmt(x.tot)+' FCFA');x.lines.forEach(function(l){L.push('- '+fd(l.d)+' · '+l.c+' · '+dtLabel(l.t)+' : '+fmt(l.a));});});
   return L.join('\n');
 }
+
+/* ---------- PDF des dettes détaillé ---------- */
+var DTCOLS=[['date','Date',10,'c',1],['client','Client',20,'l',1],['type','Type',13,'c',1],['who','Gérant',13,'l',1],['tot','Total vente',11,'c',1],['paye','Déjà payé',10,'c',0],['reste','Reste dû',11,'c',1]];
+var DTKEY='pb_dt_v1';
+function dtLoad(){var d={cols:{},grp:'who',type:'',who:'',per:'',sub:1,box:1};DTCOLS.forEach(function(c){d.cols[c[0]]=!!c[4];});
+  try{var s=JSON.parse(localStorage.getItem(DTKEY));if(s&&typeof s==='object'){Object.keys(s).forEach(function(k){if(k==='cols'){Object.keys(s.cols||{}).forEach(function(c){d.cols[c]=!!s.cols[c];});}else{d[k]=s[k];}});}}catch(e){}return d;}
+function dtPanel(){
+  var o=dtLoad(),whos=[];debtLines().forEach(function(l){if(whos.indexOf(l.w)<0){whos.push(l.w);}});whos.sort();
+  function sel(id,val,opts){return '<select class="in sel" id="'+id+'">'+opts.map(function(x){return '<option value="'+esc(x[0])+'"'+(String(x[0])===String(val)?' selected':'')+'>'+esc(x[1])+'</option>';}).join('')+'</select>';}
+  return '<div class="card" id="dtBox"><button class="btn alt" type="button" id="dtToggle">📄 Dettes détaillées en PDF</button>'+
+  '<div id="dtPanel" hidden style="margin-top:12px">'+
+  '<div class="fld"><label class="l" for="d_grp">Classer par</label>'+sel('d_grp',o.grp,[['who','Gérant'],['client','Client'],['date','Mois'],['type','Type de dette'],['none','Pas de classement']])+'</div>'+
+  '<div class="sm" style="margin:8px 0 4px"><b>Quelles dettes ?</b></div>'+
+  '<div class="fld"><label class="l" for="d_who">Gérant</label>'+sel('d_who',o.who,[['','Tous les gérants']].concat(whos.map(function(w){return [w,w];})))+'</div>'+
+  '<div class="fld"><label class="l" for="d_type">Type</label>'+sel('d_type',o.type,[['','Crédits clients et écarts'],['c','Crédits clients seulement'],['e','Écarts de caisse seulement']])+'</div>'+
+  '<div class="fld"><label class="l" for="d_per">Ventes datant de</label>'+sel('d_per',o.per,[['','Toutes les dates'],['7','7 derniers jours'],['30','30 derniers jours'],['90','3 derniers mois'],['old30','Plus de 30 jours (anciennes dettes)']])+'</div>'+
+  '<div class="sm" style="margin:8px 0 4px"><b>Colonnes à afficher</b></div><div class="fld xopt">'+
+  DTCOLS.map(function(c){return '<label class="xchk"><input type="checkbox" data-dc="'+c[0]+'"'+(o.cols[c[0]]?' checked':'')+'><span>'+esc(c[1])+'</span></label>';}).join('')+'</div>'+
+  '<div class="sm" style="margin:8px 0 4px"><b>Présentation</b></div><div class="fld xopt">'+
+  '<label class="xchk"><input type="checkbox" id="d_sub"'+(o.sub?' checked':'')+'><span>Sous-total sous chaque groupe</span></label>'+
+  '<label class="xchk"><input type="checkbox" id="d_box"'+(o.box?' checked':'')+'><span>Totaux en bas</span></label></div>'+
+  '<button class="btn" type="button" id="dtGo" style="margin-top:6px">Créer le PDF</button></div></div>';
+}
+function dtRead(){
+  var o=dtLoad();function v(id){var e=document.getElementById(id);return e?e.value:'';}
+  o.grp=v('d_grp')||'who';o.who=v('d_who');o.type=v('d_type');o.per=v('d_per');
+  app.querySelectorAll('[data-dc]').forEach(function(e){o.cols[e.dataset.dc]=e.checked;});
+  o.sub=document.getElementById('d_sub').checked?1:0;o.box=document.getElementById('d_box').checked?1:0;return o;
+}
+function dtBuild(o,bnom){
+  var now=Date.now(),vm={};db.ventes.forEach(function(v){vm[v.id]=v;});
+  var rows=debtLines(o.who||'').filter(function(l){
+    if(o.type&&l.t!==o.type){return false;}
+    if(o.per){var age=(now-new Date((l.d||todayISO())+'T12:00:00').getTime())/86400000;
+      if(o.per==='old30'){if(age<=30){return false;}}else if(age>+o.per){return false;}}
+    return true;});
+  if(!rows.length){return null;}
+  rows.forEach(function(l){var v=vm[l.id]||{};l.paye=+v.recu||0;});
+  var cols=DTCOLS.filter(function(c){return o.cols[c[0]];});
+  if(!cols.length){cols=[DTCOLS[1],DTCOLS[6]];}
+  var W=1684,H=1190,m=44,TW=W-2*m,pages=[],c,g,y,RH=42,first=true;
+  var tw=cols.reduce(function(t,x){return t+x[2];},0)+4;
+  var cw=[{k:'n',t:'N°',w:4/tw*TW,a:'c'}].concat(cols.map(function(x){return {k:x[0],t:x[1],w:x[2]/tw*TW,a:x[3]};}));
+  function fit(s,w){s=String(s);if(g.measureText(s).width<=w-14){return s;}while(s.length>1&&g.measureText(s+'…').width>w-14){s=s.slice(0,-1);}return s+'…';}
+  var T=0;rows.forEach(function(l){T+=l.a;});
+  function newPage(){c=document.createElement('canvas');c.width=W;c.height=H;g=c.getContext('2d');g.fillStyle='#FBF8EE';g.fillRect(0,0,W,H);
+    g.fillStyle='#2F6B3F';g.fillRect(0,0,W,first?112:62);g.fillStyle='#fff';g.font='700 38px sans-serif';g.textAlign='left';g.fillText('Mon Poulailler',m,first?52:42);
+    if(first){g.font='400 24px sans-serif';g.fillText('Dettes à recouvrer · '+(bnom?bnom+' · ':'')+rows.length+' ligne'+(rows.length>1?'s':'')+' · '+fdl(now),m,92);}
+    y=(first?112:62)+22;first=false;pages.push(c);}
+  function need(h){if(y+h>H-60){newPage();}}
+  function band(txt,right,bg,fg,h){need(h+RH*2);g.fillStyle=bg;g.fillRect(m,y,TW,h);g.fillStyle=fg;g.font='700 26px sans-serif';g.textAlign='left';g.fillText(fit(txt,TW*0.7),m+14,y+h-11);
+    if(right){g.fillStyle='#F2B01E';g.textAlign='right';g.fillText(right,m+TW-14,y+h-11);g.textAlign='left';}y+=h;}
+  function header(){g.fillStyle='#E3EEE5';g.fillRect(m,y,TW,RH);g.fillStyle='#2F6B3F';g.font='700 21px sans-serif';var x=m;
+    cw.forEach(function(k){g.textAlign=k.a==='l'?'left':'center';g.fillText(fit(k.t,k.w),k.a==='l'?x+8:x+k.w/2,y+RH-13);x+=k.w;});g.textAlign='left';y+=RH;}
+  function cell(r,k,i){switch(k){case 'n':return String(i+1);case 'date':return r.d?fd(r.d):'—';case 'client':return r.c||'';case 'type':return r.t==='e'?'Écart caisse':'Crédit client';
+    case 'who':return r.w||'';case 'tot':return fmt(r.tot);case 'paye':return fmt(r.paye);case 'reste':return fmt(r.a);}return '';}
+  function row(r,i){need(RH);g.fillStyle='#fff';g.fillRect(m,y,TW,RH);g.fillStyle='#DCE6DE';g.fillRect(m,y+RH-1,TW,1);var x=m;
+    cw.forEach(function(k){var s=cell(r,k.k,i);g.fillStyle=k.k==='reste'?'#8E1B1B':(k.k==='type'&&r.t==='e'?'#B35A00':'#1F1F1F');g.font=(k.k==='reste'?'700 ':'400 ')+'22px sans-serif';
+      g.textAlign=k.a==='l'?'left':'center';g.fillText(fit(s,k.w),k.a==='l'?x+8:x+k.w/2,y+RH-13);x+=k.w;});g.textAlign='left';y+=RH;}
+  function subRow(rs,label){need(RH);g.fillStyle='#F1F6F2';g.fillRect(m,y,TW,RH);g.fillStyle='#1F1F1F';g.font='700 22px sans-serif';var x=m,first2=true;
+    cw.forEach(function(k){var s='';
+      if(k.k==='reste'){s=fmt(sum(rs,'a'));}else if(k.k==='paye'){s=fmt(sum(rs,'paye'));}
+      var left=(k.a==='l');
+      if(first2&&k.k!=='n'){s=label+(s&&false?'':'');first2=false;left=true;
+        g.textAlign='left';g.fillText(s,x+8,y+RH-13);x+=k.w;return;}
+      g.textAlign=left?'left':'center';g.fillText(s,left?x+8:x+k.w/2,y+RH-13);x+=k.w;});g.textAlign='left';y+=RH+14;}
+  function gk(l){if(o.grp==='who'){return l.w||'';}if(o.grp==='client'){return String(l.c||'').trim().toLowerCase();}
+    if(o.grp==='date'){return (l.d||'').slice(0,7);}if(o.grp==='type'){return l.t;}return '';}
+  function gl(k,r0){if(o.grp==='who'){return 'Gérant : '+(k||'Non indiqué');}if(o.grp==='client'){return 'Client : '+(r0.c||'Client');}
+    if(o.grp==='date'){if(!k){return 'Sans date';}var d=new Date(k+'-15T12:00:00');return 'Ventes de '+d.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});}
+    if(o.grp==='type'){return k==='e'?'Écarts de caisse':'Crédits clients';}return 'Toutes les dettes';}
+  newPage();
+  var keys=[],map={};rows.forEach(function(r){var k=gk(r);if(!map[k]){map[k]=[];keys.push(k);}map[k].push(r);});
+  if(o.grp==='date'){keys.sort().reverse();}
+  else if(o.grp!=='none'){keys.sort(function(a,b){return sum(map[b],'a')-sum(map[a],'a');});}
+  keys.forEach(function(k){var rs=map[k].slice().sort(function(a,b){return (b.d||'').localeCompare(a.d||'');});
+    if(o.grp!=='none'){band(gl(k,rs[0]),rs.length+' ligne'+(rs.length>1?'s':'')+' · '+fmt(sum(rs,'a'))+' F','#1F4D2C','#fff',50);y+=8;}
+    header();rs.forEach(function(r,i){row(r,i);});
+    if(o.sub&&o.grp!=='none'){subRow(rs,'Sous-total');}else{y+=14;}});
+  if(o.box){var cl=0,ge=0,cn={};rows.forEach(function(l){if(l.t==='c'){cl+=l.a;}else{ge+=l.a;}cn[String(l.c||'').trim().toLowerCase()]=1;});
+    var bx=[['Crédits clients',fmt(cl)+' F','#fff','#1F1F1F'],['Écarts de caisse',fmt(ge)+' F','#FFF4D6','#1F1F1F'],['Clients concernés',String(Object.keys(cn).length),'#fff','#1F1F1F'],['TOTAL À RECOUVRER',fmt(T)+' F','#2F6B3F','#fff']];
+    need(110);y+=6;var bw=(TW-(bx.length-1)*14)/bx.length;
+    bx.forEach(function(b,i){var x=m+i*(bw+14);g.fillStyle=b[2];g.fillRect(x,y,bw,92);g.strokeStyle='#DCE6DE';g.strokeRect(x,y,bw,92);g.fillStyle=b[3]==='#fff'?'#DDEBDF':'#5d6b60';g.font='400 20px sans-serif';g.fillText(b[0],x+14,y+32);g.fillStyle=b[3];g.font='700 32px sans-serif';g.fillText(b[1],x+14,y+72);});y+=106;}
+  pages.forEach(function(p,i){var q=p.getContext('2d');q.fillStyle='#7a877d';q.font='400 18px sans-serif';q.textAlign='left';q.fillText('Mon Poulailler · page '+(i+1)+'/'+pages.length,m,H-24);});
+  return pages;
+}
+function dtExport(){
+  var o=dtRead();try{localStorage.setItem(DTKEY,JSON.stringify(o));}catch(e){}
+  var b=curBande();
+  try{var pages=dtBuild(o,b.nom||'');
+    if(!pages){toast('Aucune dette ne correspond à ce choix');return;}
+    var b64=u8b64(buildPdf(pages)),fname='dettes-'+todayISO()+'.pdf';
+    if(window.AndroidBridge&&window.AndroidBridge.shareBin){window.AndroidBridge.shareBin(fname,'application/pdf',b64);toast('Choisissez où envoyer ou enregistrer le PDF');}
+    else{var a=document.createElement('a');a.href='data:application/pdf;base64,'+b64;a.download=fname;document.body.appendChild(a);a.click();a.remove();toast('PDF enregistré');}
+  }catch(e){toast('PDF impossible : '+(e&&e.message||e));}
+}
 function vDettes(){
   var G=debtByWho(),T=0,CL=0,GE=0;G.forEach(function(x){T+=x.tot;CL+=x.cli;GE+=x.ger;});
   var html='<div class="screen"><div class="top"><h1>Dettes</h1></div>'+
@@ -3001,7 +3134,7 @@ function vDettes(){
     return '<details class="card"'+(G.length===1?' open':'')+'><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:8px"><b>'+esc(x.w)+'</b><b style="color:'+(x.tot>0?'var(--red)':'var(--green)')+'">'+fmt(x.tot)+'</b></summary><div style="margin-top:10px">'+
       (x.lines.length?x.lines.map(function(l){return '<div style="border-top:1px solid var(--pB);padding:8px 0"><div class="line" style="padding:0"><span>'+esc(l.c)+' <span class="sm">· '+fd(l.d)+'</span></span><b>'+fmt(l.a)+'</b></div><div class="sm">'+dtLabel(l.t)+' · vente de '+fmt(l.tot)+'</div><button class="chip sm" type="button" data-dpay="'+esc(l.id)+'" style="margin-top:6px">Encaisser un paiement</button></div>';}).join(''):'<div class="sm">Aucune dette.</div>')+
       '</div></details>';}).join(''):'<div class="empty" data-e="🤝"><b>Aucune dette pour le moment</b>Les dettes de vos clients apparaîtront ici.</div>')+
-  '<div class="row" style="margin-top:6px"><button class="btn sm" type="button" id="dtImg">Enregistrer en image</button><button class="btn alt sm" type="button" id="dtTxt">Envoyer en texte</button></div><button class="btn alt sm" type="button" id="dtPdf" style="margin-top:8px">Enregistrer en PDF</button></div>';
+  '<div class="row" style="margin-top:6px"><button class="btn sm" type="button" id="dtImg">Enregistrer en image</button><button class="btn alt sm" type="button" id="dtTxt">Envoyer en texte</button></div><button class="btn alt sm" type="button" id="dtPdf" style="margin-top:8px">PDF simple (texte)</button></div>'+(G.length?dtPanel():'');
   return {html:html,theme:'t-green',init:function(){
     $('#dtImg').onclick=function(){var Gs=debtByWho(),rows=[];Gs.forEach(function(x){rows.push({l:x.w,r:fmt(x.tot),b:1,c:'#8E1B1B',bg:1});x.lines.forEach(function(l){rows.push({l:fd(l.d)+' · '+l.c+' ('+dtLabel(l.t)+')',r:fmt(l.a)});});});
       var tot=0;Gs.forEach(function(x){tot+=x.tot;});imageReport('Dettes à recouvrer','Au '+fdl(Date.now()),rows,'Total',fmt(tot)+' FCFA','dettes-'+todayISO()+'.png');};
@@ -3011,6 +3144,7 @@ function vDettes(){
       if(!(a>0)){return;}if(a>rest){a=rest;}
       v.recu=(+v.recu||0)+a;if(v.decl!=null){v.decl=Math.max(+v.decl||0,v.recu);}v.pays=(v.pays||[]);v.pays.push({d:todayISO(),a:a});
       save();toast('Paiement enregistré');publishDebts();route();};});
+    var dtt=$('#dtToggle'),dtg=$('#dtGo');if(dtt){dtt.onclick=function(){var pn=$('#dtPanel');pn.hidden=!pn.hidden;};dtg.onclick=dtExport;}
     $('#dtPdf').onclick=function(){sharePdf('Dettes à recouvrer',debtTxt(),'dettes-'+todayISO()+'.pdf');};
     $('#dtTxt').onclick=function(){shareOrCopy(debtTxt(),'Rapport copié');};
   }};
