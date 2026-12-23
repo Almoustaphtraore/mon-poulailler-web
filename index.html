@@ -284,7 +284,7 @@ var NAV=[['accueil','Accueil','M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0
 ['ventes','Ventes','M4 17l5-5 4 4 7-8 M15 8h5v5'],
 ['valider','À valider','M22 12h-6l-2 3h-4l-2-3H2 M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'],
 ['bandes','Vagues','M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z M8 9h8 M8 13h8 M8 17h5']];
-var ACTIVE={recu:'ventes',accueil:'accueil',depenses:'depenses',depense:'depenses',stock:'stock',saisie:'stock',ventes:'ventes',vente:'ventes',bandes:'bandes',bande:'bandes',valider:'valider',employes:'accueil',commandes:'ventes',activite:'accueil',bilan:'accueil',securite:'accueil',dettes:'accueil',oeufs:'accueil',reglages:'accueil'};
+var ACTIVE={recu:'ventes',accueil:'accueil',depenses:'depenses',depense:'depenses',stock:'stock',saisie:'stock',effectif:'stock',ventes:'ventes',vente:'ventes',bandes:'bandes',bande:'bandes',valider:'valider',employes:'accueil',commandes:'ventes',activite:'accueil',bilan:'accueil',securite:'accueil',dettes:'accueil',oeufs:'accueil',reglages:'accueil'};
 
 var app=document.getElementById('app');
 var db=load();
@@ -649,12 +649,54 @@ function vStock(){
   '<div><div class="sm">Vivants</div><div class="big">'+s.alive+'</div></div></div>'+
   '<div class="bar" style="margin:14px 0 4px"><b style="width:'+Math.max(0,Math.min(100,b.nb?s.alive/b.nb*100:0))+'%"></b></div><div class="sm" style="margin-bottom:10px">'+Math.round(b.nb?s.alive/b.nb*1000:0)/10+' % de survie</div><div class="box redbox" style="display:flex;justify-content:space-between"><b>Mortalité cumulée</b><b>'+pct(s.rate)+'</b></div></div>'+
   '<a class="btn" href="#/saisie">Saisie du jour</a>'+
+  '<a class="btn alt" href="#/effectif" style="margin-top:10px">Corriger l\'effectif de départ</a>'+
   '<h2 class="h2" style="margin-top:18px">Aliment</h2>'+
   (jours!==null?'<div class="sm" style="margin-bottom:4px">Reste environ '+jours+' jour'+(jours>1?'s':'')+' d\'aliment (selon les 3 derniers jours).</div>':'')+
   (al.length?al.map(row).join(''):'<div class="empty" data-e="🌾"><b>Pas encore d\'aliment en stock</b>Ajoutez un achat d\'aliment dans Dépenses en cochant « Ajouter au stock ».</div>')+
   '<h2 class="h2" style="margin-top:18px">Santé (vaccins, médicaments)</h2>'+
   (sa.length?sa.map(row).join(''):'<div class="empty" data-e="💉"><b>Aucun produit de santé</b>Vaccins et médicaments achetés avec « Ajouter au stock » apparaîtront ici.</div>')+'</div>';
   return {html:html,theme:'t-green',init:bindBsel};
+}
+function vEffectif(){
+  var b=curBande(),s=stats(b);
+  var de=db.depenses.filter(function(x){return x.b===b.id&&x.cat==='Poussins'&&x.pu>0;})[0];
+  var pu0=de?de.pu:'';
+  var hist=(b.corr||[]).slice().reverse();
+  var html='<div class="screen"><div class="ttl"><a class="back" href="#/stock" aria-label="Retour">‹</a><h1>Effectif de départ</h1></div><form id="f" onsubmit="return false">'+
+  '<div class="sm" style="margin-bottom:12px">Vague : <b>'+esc(b.nom)+'</b>. Utile si le nombre de poussins reçus n\'était pas exact.</div>'+
+  '<div class="box row fld" style="display:flex"><div><div class="sm">Enregistré</div><div class="big">'+b.nb+'</div></div><div><div class="sm">Déjà morts + vendus</div><div class="big">'+(s.dead+s.sold)+'</div></div></div>'+
+  '<div class="fld"><label class="l" for="f_nb">Nombre réellement mis en place</label><input class="in" id="f_nb" type="text" inputmode="numeric" value="'+b.nb+'"></div>'+
+  '<div id="w_plus" style="display:none"><div class="fld"><div class="l">Ces poussins en plus</div>'+chips('pay',['Payés','Offerts'],'Payés')+'</div>'+
+  '<div class="fld" id="w_pu"><label class="l" for="f_pu">Prix d\'un poussin (FCFA)</label><input class="in" id="f_pu" type="text" inputmode="decimal" value="'+pu0+'" placeholder="ex. : 900"><div class="sm" style="margin-top:6px" id="r_dep"></div></div></div>'+
+  '<div class="box redbox row fld" style="display:flex"><div><div class="sm" style="color:var(--redDk)">Vivants après correction</div><div class="big" id="r_alive">'+s.alive+'</div></div><div><div class="sm" style="color:var(--redDk)">Mortalité</div><div class="big" id="r_rate">'+pct(s.rate)+'</div></div></div>'+
+  '<button class="btn" type="button" id="save">Enregistrer la correction</button></form>'+
+  (hist.length?'<h2 class="h2" style="margin-top:18px">Corrections faites</h2>'+hist.map(function(h){return '<div class="item"><div class="main"><div class="t">'+h.de+' → '+h.a+'</div><div class="d">'+fd(h.date)+(h.dep?' · dépense ajoutée '+fmt(h.dep)+' F':'')+'</div></div></div>';}).join(''):'')+'</div>';
+  return {html:html,theme:'t-green',init:function(){
+    var upd=function(){
+      var n=Math.floor(num($('#f_nb').value)),d=n-b.nb,pu=num($('#f_pu').value),paid=chipVal('pay')!=='Offerts';
+      $('#w_plus').style.display=d>0?'':'none';
+      $('#w_pu').style.display=paid?'':'none';
+      $('#r_dep').textContent=(d>0&&paid&&pu>0)?'Dépense ajoutée : '+d+' × '+fmt(pu)+' = '+fmt(d*pu)+' FCFA':'';
+      $('#r_alive').textContent=Math.max(0,n-s.dead-s.sold);
+      $('#r_rate').textContent=pct(n>0?s.dead/n*100:0);
+    };
+    $('#f').addEventListener('input',upd);$('#f').addEventListener('change',upd);hooks.chip=upd;upd();
+    $('#save').onclick=function(){
+      var n=Math.floor(num($('#f_nb').value)),d=n-b.nb;
+      if(!(n>0)){toast('Saisissez le nombre de poussins');return;}
+      if(d===0){toast("Le nombre n'a pas changé");return;}
+      if(n<s.dead+s.sold){toast('Impossible : '+(s.dead+s.sold)+' poulets sont déjà morts ou vendus');return;}
+      var paid=chipVal('pay')!=='Offerts',pu=num($('#f_pu').value),dep=0;
+      if(d>0&&paid){
+        if(!(pu>0)){toast("Saisissez le prix d'un poussin");return;}
+        dep=Math.round(d*pu);
+        db.depenses.push({id:uid(),ts:Date.now(),b:b.id,date:b.date,cat:'Poussins',desig:"Poussins d'un jour (complément)",qty:d,unit:'unité',pu:pu,total:dep,four:'',pay:'Espèces',note:'Correction effectif'});
+      }
+      b.corr=b.corr||[];b.corr.push({ts:Date.now(),date:todayISO(),de:b.nb,a:n,dep:dep});
+      b.nb=n;
+      save();toast('Effectif corrigé : '+n+' poussins');location.hash='#/stock';
+    };
+  }};
 }
 function vSaisie(){
   var b=curBande(),s=stats(b);
@@ -2421,9 +2463,9 @@ function route(){
   if(r==='licence'){render(vLicence(),r);return;}
   var st=licState();
   if(({employes:1,valider:1,activite:1,commandes:1})[r]&&st.mode!=='paid'){render(vLock('adv'),r);return;}
-  if(({depense:1,saisie:1,vente:1,bande:1,oeufs:1})[r]&&st.mode==='expired'){render(vLock('ro'),r);return;}
+  if(({depense:1,saisie:1,vente:1,bande:1,oeufs:1,effectif:1})[r]&&st.mode==='expired'){render(vLock('ro'),r);return;}
   if(!db.bandes.length&&r!=='bande'){location.replace('#/bande/new');return;}
-  var views={accueil:vHome,depenses:vDep,depense:function(){return vDepForm(arg);},stock:vStock,saisie:vSaisie,ventes:vVentes,vente:function(){return vVenteForm(arg);},bandes:vBandes,bande:vBandeForm,valider:vValider,employes:vEmployes,commandes:vCommandes,clients:vClients,activite:vActivite,bilan:function(){return vBilan(arg);},oeufs:vOeufs,reglages:vReglages,dettes:vDettes,climat:vClimat,simulateur:vSim,rappels:function(){return vRappels(arg);},carnet:vCarnet,abo:vAbo};
+  var views={accueil:vHome,depenses:vDep,depense:function(){return vDepForm(arg);},stock:vStock,saisie:vSaisie,effectif:vEffectif,ventes:vVentes,vente:function(){return vVenteForm(arg);},bandes:vBandes,bande:vBandeForm,valider:vValider,employes:vEmployes,commandes:vCommandes,clients:vClients,activite:vActivite,bilan:function(){return vBilan(arg);},oeufs:vOeufs,reglages:vReglages,dettes:vDettes,climat:vClimat,simulateur:vSim,rappels:function(){return vRappels(arg);},carnet:vCarnet,abo:vAbo};
   render((views[r]||vHome)(),r);
 }
 app.addEventListener('click',function(e){
@@ -2698,7 +2740,7 @@ function bindStat(){
 /* ---------- Centre : mises à jour + comptage des appareils ---------- */
 var CENTER={proj:'poulebox',key:'AIzaSyDaAkRRkGchPMrBw6oVKb4fhSFb2qptuWM'};
 function cenOn(){return !!(CENTER.proj&&CENTER.key);}
-var WEBVER='3.26.0 web';
+var WEBVER='3.27.0 web';
 function isWeb(){return !(window.AndroidBridge&&window.AndroidBridge.appInfo);}
 function appInfo(){if(isWeb()){return {name:WEBVER,code:999999};}try{var s=window.AndroidBridge&&window.AndroidBridge.appInfo&&window.AndroidBridge.appInfo();if(s){var a=String(s).split('|');return {name:a[0],code:parseInt(a[1],10)||0};}}catch(e){}return null;}
 function devId(){if(isWeb()){return normDev(getDev());}try{return String((window.AndroidBridge&&window.AndroidBridge.deviceId&&window.AndroidBridge.deviceId())||'').replace(/[^A-Z0-9]/g,'');}catch(e){return '';}}
